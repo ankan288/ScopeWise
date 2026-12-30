@@ -1,8 +1,8 @@
 import psycopg
 from . import intake
 import asyncio
-import httpx
-import httpx2
+import math
+from . import ai_runtime
 import os
 import time
 import sqlite3
@@ -315,22 +315,35 @@ IMPACT_PROVIDER_SECONDS = 9
 
 @app.post("/v1/impact")
 async def impact(data: Advice, request: Request):
-    from .provider import gemini, grok
+    from .provider import attempt, backup_name, gemini, grok
     denied = security.check_rbac(request, "analyze")
     if denied:
         return error(*denied)
-    if mode() == "live":
-        for generate in (gemini, grok):
+
+    async def generate_reply():
+        payload = dict(data.model_dump(), extra=data.rate * data.hours,
+                       total=data.base + data.rate * data.hours)
+        for name, generate in (("gemini", gemini), (backup_name(), grok)):
             try:
-                payload = dict(data.model_dump(), extra=data.rate * data.hours,
-                               total=data.base + data.rate * data.hours)
-                raw = await asyncio.wait_for(
-                    generate("impact", payload), timeout=IMPACT_PROVIDER_SECONDS
-                )
+                raw = await attempt(name, generate, "impact", payload, IMPACT_PROVIDER_SECONDS)
                 return Suggestion.model_validate_json(raw)
-            except (ValueError, ProviderError, TimeoutError, httpx.TransportError, httpx2.TransportError):
+            except (ValueError, ProviderError):
                 continue
+        raise ProviderError()
+
+    if mode() == "live":
+        try:
+            return await ai_runtime.shared(request.state.uid, "impact", data, generate_reply)
+        except ProviderError:
+            if wait := ai_runtime.remaining(backup_name()) or ai_runtime.remaining("gemini"):
+                return provider_busy(wait)
     return error(503, "unavailable", "AI unavailable. Use the editable estimate and reply.")
+
+
+def provider_busy(wait):
+    seconds = max(1, math.ceil(wait))
+    return error(429, "busy", f"AI is busy. Retry in {seconds} seconds or review manually.",
+                 True, {"Retry-After": str(seconds)})
 
 
 @app.post("/v1/scope-creep", response_model=ScopeCreepResponse)
@@ -338,7 +351,10 @@ async def scope_creep(data: ScopeCreepRequest, request: Request, rules_only: boo
     denied = security.check_rbac(request, "analyze")
     if denied:
         return error(*denied)
-    return await detect_scope_creep(data, live=(not rules_only and mode() == "live"))
+    if rules_only or mode() != "live":
+        return await detect_scope_creep(data, live=False)
+    return await ai_runtime.shared(request.state.uid, "scope", data,
+                                   lambda: detect_scope_creep(data, live=True))
 
 
 @app.get("/v1/projects")
@@ -487,8 +503,13 @@ async def analyze(data: Analyze, request: Request):
             )
         if mode() == "fixture":
             return fixture(data)
-        return await asyncio.wait_for(analyze_live(data), timeout=ANALYSIS_SECONDS)
+        return await asyncio.wait_for(
+            ai_runtime.shared(request.state.uid, "analyze", data, lambda: analyze_live(data)),
+            timeout=ANALYSIS_SECONDS,
+        )
     except ProviderError as exc:
+        if exc.status == 429 and exc.delay:
+            return provider_busy(exc.delay)
         return error(503, "analysis_unavailable", exc.message, exc.retry)
     except (TimeoutError, asyncio.TimeoutError):
         return error(

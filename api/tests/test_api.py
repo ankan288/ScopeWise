@@ -350,3 +350,12 @@ def test_slow_impact_uses_fallback(monkeypatch):
         hours=5, days=1, brief="Landing page", tone="Firm", language="Hindi",
     ))
     assert result.status_code == 200 and result.json()["suggested_hours"] == 8
+
+
+def test_long_provider_wait_has_retry_after(monkeypatch):
+    from app import ai_runtime
+    monkeypatch.setattr(ai_runtime, "cooldowns", {})
+    r, calls = simulate(monkeypatch, [provider.ProviderError(retry=True, status=429, delay=40)])
+    assert r.status_code == 429 and calls == ["a"]
+    assert 39 <= int(r.headers["Retry-After"]) <= 40
+    assert r.json()["retryable"] and "changes" not in r.json()
