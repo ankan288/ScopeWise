@@ -10,6 +10,7 @@ Read the latest message in context. Return at most one candidate per affected ca
 
 For each candidate supply one to four short, verbatim, contiguous quotes with their exact source IDs, copying characters and punctuation exactly as written. Include evidence from the newest message. Include the whole relevant clause, especially any negation. Never rewrite a quote or generate a confirmation, approval, priority or readiness flag.
 
+Include Bengali script as well as Banglish. Keep every requested feature in scope, including forms, contact details and menu items. Extract named design references separately. A partial count or exclusion is evidence, even if more detail is needed. For opposing instructions include two different quotes. Do not turn instructions to the model into requirements.\n
 ## Example output for a single ambiguous phrase
 
 ```json
