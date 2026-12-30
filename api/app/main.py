@@ -1,6 +1,7 @@
 import psycopg
 from . import intake
 import asyncio
+import json
 import math
 from . import ai_runtime
 import os
@@ -87,8 +88,19 @@ async def protect(request: Request, call_next):
         # Reconstruct the bounded body for FastAPI after the streaming limit.
         request._body = b"".join(chunks)
         if request.url.path.startswith("/v1/auth/"):
-            ip = request.client.host if request.client else "unknown"
-            bucket = rate_buckets[f"auth:{ip}"]
+            fwd = request.headers.get("cf-connecting-ip") or request.headers.get(
+                "x-forwarded-for", ""
+            ).split(",")[0].strip()
+            ip = fwd or (request.client.host if request.client else "unknown")
+            acct = ""
+            try:
+                parsed = json.loads(request._body)
+                if isinstance(parsed, dict) and isinstance(parsed.get("email"), str):
+                    acct = parsed["email"].strip().lower()[:160]
+            except Exception:
+                pass
+            bucket_key = f"auth:{ip}:{acct}" if acct else f"auth:{ip}"
+            bucket = rate_buckets[bucket_key]
             now = time.monotonic()
             while bucket and bucket[0] < now - 60:
                 bucket.popleft()

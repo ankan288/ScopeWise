@@ -604,3 +604,59 @@ def test_groq_scope_fallback_and_key_selection(monkeypatch):
     result = asyncio.run(provider.detect_scope_creep(req, live=True))
     assert len(calls) == 1 and result.mode == "live"
     assert result.alerts[0].evidence.quote == "integrate shipping"
+
+
+def test_heuristic_scope_creep_covers_whatsapp_deadline_budget_and_hinglish():
+    from app import provider
+    from app.contracts import ScopeCreepRequest
+
+    base_msgs = snapshot(3)["messages"]
+    v3_decisions = snapshot(3)["decisions"]
+
+    # 1. WhatsApp ordering, new deadline, new budget all trigger alerts
+    msgs = base_msgs + [
+        {
+            "id": "m3",
+            "text": "Please add WhatsApp ordering, move launch to March 15, and our new budget is ₹35,000.",
+        }
+    ]
+    res = provider._heuristic_creep(
+        ScopeCreepRequest(request_id="sc-new", messages=msgs, current=v3_decisions)
+    )
+    fields = {a.field for a in res}
+    assert {"commerce", "deadline", "budget"} <= fields
+
+    # 2. Hinglish negation "Payment nahi chahiye" does NOT trigger false alert
+    msgs_neg = base_msgs + [{"id": "m3", "text": "Payment nahi chahiye."}]
+    res_neg = provider._heuristic_creep(
+        ScopeCreepRequest(request_id="sc-neg", messages=msgs_neg, current=v3_decisions)
+    )
+    assert not any(a.field == "commerce" for a in res_neg)
+
+
+def test_login_rate_limit_does_not_share_across_users_behind_proxy():
+    for _ in range(10):
+        res = client.post(
+            "/v1/auth/login",
+            headers={"X-Forwarded-For": "203.0.113.10"},
+            json={"email": "user1@example.com", "password": "wrongpassword"},
+        )
+        assert res.status_code == 401
+    # Same user from same proxy IP is rate-limited
+    assert (
+        client.post(
+            "/v1/auth/login",
+            headers={"X-Forwarded-For": "203.0.113.10"},
+            json={"email": "user1@example.com", "password": "wrongpassword"},
+        ).status_code
+        == 429
+    )
+    # Different user behind the same proxy IP is NOT locked out
+    assert (
+        client.post(
+            "/v1/auth/login",
+            headers={"X-Forwarded-For": "203.0.113.10"},
+            json={"email": "user2@example.com", "password": "wrongpassword"},
+        ).status_code
+        == 401
+    )
