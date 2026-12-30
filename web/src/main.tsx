@@ -1,3 +1,4 @@
+import Intake from './Intake'
 import Impact from './Impact'
 import { useState, useRef, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -1321,6 +1322,7 @@ function App() {
                   : 'Turn a client’s message into a clear project brief you can both approve.'}
               </p>
             </div>
+              {!busy && <Intake live={mode === 'live'} append={value => {setText(prev => [prev,value].filter(Boolean).join('\n'));setError('')}}/>}
             <div className="layout intake">
               <Entry
                 {...{ text, reply, busy, error }}
