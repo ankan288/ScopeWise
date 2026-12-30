@@ -17,4 +17,4 @@ export function hosting(origin) {
   }
 }
 
-export default hosting(process.env.RENDER_API_ORIGIN)
+export const config = hosting(process.env.RENDER_API_ORIGIN)
