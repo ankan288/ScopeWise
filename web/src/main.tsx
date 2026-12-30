@@ -1,3 +1,4 @@
+import { intakeRows, reviewLabel, reviewQuestion } from './review'
 import Attachments from './Attachments'
 import Intake from './Intake'
 import Impact from './Impact'
@@ -57,7 +58,6 @@ import { LandingPage } from './LandingPage'
 import { PUBLIC_PATHS, publicPageFromPath, type PublicPage } from './publicRoutes'
 import { LoginPage, RegisterPage, type AuthUser } from './AuthPages'
 import {
-  blank,
   demo,
   labels,
   merged,
@@ -592,7 +592,7 @@ function App() {
     ) {
       setStage({
         messages: next,
-        rows: current?.decisions || blank(),
+        rows: current?.decisions || intakeRows(next[0].text),
         suggestions: out?.changes || [],
         warnings: out?.warnings || [],
         scopeCreep: creep,
@@ -669,7 +669,7 @@ function App() {
         setLiveUnavailable(false)
         setStage({
           messages: msgs,
-          rows: current?.decisions || blank(),
+          rows: current?.decisions || intakeRows(msgs[0].text),
           suggestions: out.changes || [],
           warnings: out.warnings || [],
           scopeCreep: [],
@@ -1532,8 +1532,11 @@ function App() {
                 )}
                 {stage.warnings.map((w) => (
                   <p className="notice" key={w.field}>
-                    {labels[w.field]} · {w.code.replaceAll('_', ' ')}. Check the
-                    source manually.
+                    {labels[w.field]} · {w.code === 'unsupported'
+                      ? 'The message does not support this proposal.'
+                      : w.code === 'ambiguous_source'
+                        ? 'The same words appear more than once.'
+                        : 'The quote could not be matched to the message.'} Check the original wording.
                   </p>
                 ))}
                 <div className="card savepanel">
@@ -1628,11 +1631,9 @@ function App() {
                       >
                         <span>{labels[r.field]}</span>
                         <span className={'chip ' + (c ? 'pending' : r.status)}>
-                          {c
-                            ? 'Review'
-                            : stage.analysisFailed && r.status === 'missing'
-                              ? 'Not analysed'
-                              : r.status}
+                          {!c && stage.analysisFailed && r.status === 'missing'
+                            ? 'Not analysed'
+                            : reviewLabel(r, c)}
                         </span>
                         <ChevronDown className={open ? 'rotate-180' : ''} />
                       </button>
@@ -1652,9 +1653,7 @@ function App() {
                               <b>Proposed</b> · {c.value}
                             </p>
                           )}
-                          {(c || r.status !== 'confirmed') && (
-                            <p>{r.question}</p>
-                          )}
+                          {reviewQuestion(r, c) && <p>{reviewQuestion(r, c)}</p>}
                           {c && <p className="small">{c.reason}</p>}
                           {quotes.map((q) => (
                             <blockquote key={q.source + q.quote}>
