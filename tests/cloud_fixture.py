@@ -9,6 +9,17 @@ import uvicorn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
 from app.main import app, files, mail
+from app import main, provider
+from app.contracts import Analysis
+from app.review import reconcile
+from er_cases import CASES
+
+
+def fixture(data):
+    if data.base_version == 0 and data.messages[0].text in {case[0] for case in CASES}:
+        empty = Analysis(request_id=data.request_id, base_version=0, changes=[], warnings=[])
+        return reconcile(empty, {"m0": data.messages[0].text}, "m0", {})
+    return provider.fixture(data)
 
 
 class Objects:
@@ -37,6 +48,7 @@ if __name__ == "__main__":
     os.environ.update({name:"fixture" for name in files.SETTINGS})
     os.environ.update(RESEND_API_KEY="fixture", RESEND_FROM="demo@example.org",
                       PUBLIC_APP_URL="https://ui.example.org")
+    main.fixture = fixture
     objects = Objects()
     files.client = lambda: objects
     mail.httpx.post = acknowledge

@@ -434,7 +434,9 @@ const GhostFibers = ({
    useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
+    // Keep the landing page usable when rendering would fall back to software.
     const gl = canvas?.getContext('webgl2', {
+      failIfMajorPerformanceCaveat: true,
       alpha: true,
       premultipliedAlpha: true,
       antialias: false,
@@ -442,7 +444,11 @@ const GhostFibers = ({
       stencil: false
     });
     if (!container || !canvas || !gl) return undefined;
-     const floatTargets = !!gl.getExtension('EXT_color_buffer_float');
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    if (info && /swiftshader|llvmpipe|softpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))) {
+      return undefined;
+    }
+    const floatTargets = !!gl.getExtension('EXT_color_buffer_float');
     const dots = link(gl, DOT_VERTEX, DOT_FRAGMENT, DOT_UNIFORMS);
     const dust = link(gl, DUST_VERTEX, DOT_FRAGMENT, DUST_UNIFORMS);
     const bright = link(gl, FULLSCREEN, BRIGHT_FRAGMENT, PASS_UNIFORMS);

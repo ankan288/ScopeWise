@@ -5,6 +5,7 @@ import shutil
 import os, sys, subprocess, time, urllib.request, socket, tempfile
 from playwright.sync_api import sync_playwright, expect
 from browser_auth import register_owner
+from er_cases import CASES
 
 root = Path(__file__).resolve().parents[1]
 images = Path(os.environ.get("SCREENSHOTS", root / "test-output"))
@@ -323,6 +324,25 @@ try:
             page.once("dialog", lambda dialog: dialog.accept())
             click("Delete Bakery website")
             expect(page.locator("body")).to_contain_text("No saved projects yet")
+            for index, (message, question, detail) in enumerate(CASES):
+                if index:
+                    click("Projects")
+                click("New project")
+                page.locator("#message").fill(message)
+                click("Analyse request")
+                expect(page.locator(".decision.active .chip")).to_have_text("unclear")
+                say(question)
+                expect(btn("Save version 1")).to_be_disabled()
+                click("Keep open")
+                expect(page.locator(".decision.active .detail")).to_contain_text(detail)
+                click("Confirm")
+                page.get_by_role("checkbox").check()
+                click("Save version 1")
+                expect(btn("Copy questions")).to_be_visible()
+                expect(page.locator(".qtext").filter(has_text=question)).to_be_visible()
+                click("Brief")
+                expect(page.locator(".brief").last).to_contain_text(detail)
+            print("English, Banglish and Bengali review and save passed", flush=True)
             page.goto(url)
             expect(page.get_by_role("alert")).to_contain_text("Approval link not found")
             print(
