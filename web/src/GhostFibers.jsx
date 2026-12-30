@@ -2,7 +2,8 @@
 // MIT + Commons Clause: see THIRD_PARTY.md. JavaScript + CSS variant supplied for ScopeWise.
 import React, { useEffect, useRef } from 'react';
 import './GhostFibers.css';
-const MAX_RENDER_DIM = 2400; const BLOOM_LEVELS = 5; const INTRO_SECONDS = 2.6; const CAMERA = 7.5; const FOV = 0.56; const RIBBON_LENGTH = 24; const HOVER_EFFECTS = { focus: 0, part: 1, none: 2 }; const FIBER_STYLES = { dots: 0, dashes: 0.45, lines: 1 }; const GRADIENTS = { depth: 0, along: 1, across: 2 }; const RIBBON_TINT = [0, 0.75, 0.35]; const PLACEMENTS = [
+// This is a decorative layer; cap its physical pixels and draw at 30 fps.
+const MAX_RENDER_DIM = 1800; const MAX_RENDER_PIXELS = 1600000; const FRAME_SECONDS = 1 / 30; const BLOOM_LEVELS = 5; const INTRO_SECONDS = 2.6; const CAMERA = 7.5; const FOV = 0.56; const RIBBON_LENGTH = 24; const HOVER_EFFECTS = { focus: 0, part: 1, none: 2 }; const FIBER_STYLES = { dots: 0, dashes: 0.45, lines: 1 }; const GRADIENTS = { depth: 0, along: 1, across: 2 }; const RIBBON_TINT = [0, 0.75, 0.35]; const PLACEMENTS = [
   [0, 0, 0, 0],
   [1.9, -4.6, -0.08, 2.4],
   [-1.05, 2.0, 0.12, 4.1] ]; const RIBBON_GAIN = [1, 0.5, 0.55]; const DEG = Math.PI / 180; const FOCAL = 1 / (2 * Math.tan(FOV / 2));
@@ -571,9 +572,10 @@ const GhostFibers = ({
       const s = settingsRef.current;
       const width = Math.max(1, container.clientWidth);
       const height = Math.max(1, container.clientHeight);
-      const baseDpr = Math.min(s.dpr || window.devicePixelRatio || 1, 2);
-      const longest = Math.max(width, height) * baseDpr;
-      const ratio = longest > MAX_RENDER_DIM ? (baseDpr * MAX_RENDER_DIM) / longest : baseDpr;
+      const compact = width <= 720 || (navigator.hardwareConcurrency || 8) <= 4;
+      const baseDpr = Math.min(s.dpr || window.devicePixelRatio || 1, compact ? 1 : 1.5);
+      const ratio = Math.min(baseDpr, MAX_RENDER_DIM / Math.max(width, height),
+        Math.sqrt(MAX_RENDER_PIXELS / (width * height)));
       const pixelWidth = Math.max(1, Math.round(width * ratio));
       const pixelHeight = Math.max(1, Math.round(height * ratio));
       if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
@@ -740,7 +742,12 @@ const GhostFibers = ({
       raf = 0;
       if (!alive || !visible || document.hidden) return;
       const s = settingsRef.current;
-      const elapsed = last ? (now - last) / 1000 : 1 / 60;
+      const elapsed = last ? (now - last) / 1000 : FRAME_SECONDS;
+      // Skip intermediate display refreshes, keeping the same time-based motion.
+      if (last && elapsed < FRAME_SECONDS - 0.0025) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const dt = Math.min(0.05, elapsed);
       last = now;
       const moving = !s.paused && !reduce;
@@ -794,6 +801,7 @@ const GhostFibers = ({
       if (!raf && alive && visible && !document.hidden) raf = requestAnimationFrame(frame);
     };
      const onPointerMove = event => {
+      if (!settingsRef.current.mouseInteraction || reduce) return;
       const rect = container.getBoundingClientRect();
       const x = event.clientX - rect.left;
       const y = event.clientY - rect.top;

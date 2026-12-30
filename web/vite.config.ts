@@ -1,11 +1,39 @@
 import path from 'node:path'
-import { copyFile, mkdir } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { brotliCompress, gzip, constants } from 'node:zlib'
+import { promisify } from 'node:util'
 import { PUBLIC_PATHS } from './src/publicRoutes'
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
+const brotli = promisify(brotliCompress)
+const gzipAsync = promisify(gzip)
+
 export default defineConfig({
   plugins: [
     tailwindcss(),
+    {
+      name: 'scopewise-precompressed-assets',
+      apply: 'build',
+      async writeBundle({ dir }) {
+        if (!dir) return
+        const folder = path.join(dir, 'assets')
+        // Vercel handles compression itself; the Render/Docker and local
+        // FastAPI static server can negotiate these precompressed variants.
+        await Promise.all((await readdir(folder)).filter(name => /\.(js|css)$/.test(name)).map(async name => {
+          const filename = path.join(folder, name)
+          const original = await readFile(filename)
+          if (original.length < 1024) return
+          const [br, gz] = await Promise.all([
+            brotli(original, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }),
+            gzipAsync(original, { level: 9 }),
+          ])
+          await Promise.all([
+            br.length < original.length ? writeFile(filename + '.br', br) : Promise.resolve(),
+            gz.length < original.length ? writeFile(filename + '.gz', gz) : Promise.resolve(),
+          ])
+        }))
+      },
+    },
     {
       name: 'scopewise-public-page-entries',
       apply: 'build',

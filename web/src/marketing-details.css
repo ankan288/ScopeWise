@@ -224,14 +224,11 @@
 .workflow-illustration {
   width: 100%;
   aspect-ratio: 4 / 3;
-  background-image: url('/illustrations/workflow.webp');
-  background-repeat: no-repeat;
-  background-size: 300% auto;
+  display: block;
+  height: auto;
+  object-fit: cover;
   transition: transform .35s cubic-bezier(.2, .7, .3, 1);
 }
-.workflow-illustration--request { background-position: left center; }
-.workflow-illustration--review { background-position: center center; }
-.workflow-illustration--approval { background-position: right center; }
 .workflow-step:hover .workflow-illustration-panel { border-color: #cfc0f3; box-shadow: 0 calc(10 * var(--showcase-unit)) calc(25 * var(--showcase-unit)) #6445c011; }
 .workflow-step:hover .workflow-illustration { transform: scale(1.025); }
 .workflow-step-marker { display: flex; align-items: center; gap: calc(12 * var(--showcase-unit)); margin: calc(20 * var(--showcase-unit)) 0 calc(13 * var(--showcase-unit)); }
