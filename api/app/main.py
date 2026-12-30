@@ -129,7 +129,20 @@ async def invalid(request, exc):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "mode": mode()}
+    m = mode()
+    has_gemini = bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
+    has_grok = bool(
+        os.getenv("GROK_API_KEY")
+        or os.getenv("XAI_API_KEY")
+        or os.getenv("GROQ_API_KEY")
+    )
+    live_ready = m != "live" or has_gemini or has_grok
+    return {
+        "status": "ok",
+        "mode": m,
+        "live_ready": live_ready,
+        "fallback_configured": has_grok,
+    }
 
 
 @app.post("/v1/check", response_model=Readiness)
@@ -211,7 +224,7 @@ async def analyze(data: Analyze):
             )
         if mode() == "fixture":
             return fixture(data)
-        return await asyncio.wait_for(analyze_live(data), timeout=40)
+        return await asyncio.wait_for(analyze_live(data), timeout=50)
     except ProviderError as exc:
         return error(503, "analysis_unavailable", exc.message, exc.retry)
     except (TimeoutError, asyncio.TimeoutError):

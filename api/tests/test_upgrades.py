@@ -353,3 +353,80 @@ def test_database_precedence_on_fresh_and_existing_installs(tmp_path, monkeypatc
     assert storage.db_path() == old
     monkeypatch.setenv("SCOPEWISE_DB_PATH", str(current))
     assert storage.db_path() == current
+
+
+def test_grok_fallback_triggers_on_gemini_limit():
+    import asyncio
+    from app import provider
+    from app.contracts import Analyze
+
+    req = Analyze(
+        request_id="fb1",
+        base_version=0,
+        messages=[
+            {
+                "id": "m0",
+                "text": "I need a modern website for my bakery with an online menu.",
+            }
+        ],
+        current=[],
+    )
+    calls = []
+
+    async def failing_gemini(stage, payload):
+        calls.append(("gemini", stage))
+        raise provider.ProviderError(retry=True)
+
+    async def working_grok(stage, payload):
+        calls.append(("grok", stage))
+        if stage == "a":
+            return json.dumps(
+                {
+                    "candidates": [
+                        {
+                            "field": "scope",
+                            "claim": "Modern bakery website",
+                            "evidence": [
+                                {
+                                    "source": "m0",
+                                    "quote": "modern website for my bakery",
+                                }
+                            ],
+                        }
+                    ]
+                }
+            )
+        return json.dumps(
+            {
+                "verdicts": [
+                    {
+                        "field": "scope",
+                        "verdict": "supported",
+                        "reason": "Clearly stated.",
+                    }
+                ]
+            }
+        )
+
+    res = asyncio.run(
+        provider.analyze_live(req, send=failing_gemini, fallback=working_grok)
+    )
+    assert calls == [("gemini", "a"), ("grok", "a"), ("grok", "b")]
+    assert len(res.changes) == 1
+    assert res.changes[0].field == "scope"
+    assert res.changes[0].status == "pending_review"
+
+
+def test_grok_config_detects_xai_and_groq_keys(monkeypatch):
+    from app import provider
+
+    monkeypatch.delenv("GROK_API_KEY", raising=False)
+    monkeypatch.delenv("XAI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    assert provider.grok_config() is None
+
+    monkeypatch.setenv("GROK_API_KEY", "xai-test-key")
+    assert "api.x.ai" in provider.grok_config()[1]
+
+    monkeypatch.setenv("GROK_API_KEY", "gsk_test_key")
+    assert "api.groq.com" in provider.grok_config()[1]
