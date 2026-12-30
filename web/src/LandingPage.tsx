@@ -131,7 +131,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin }: Landing
         )}
       </header>
 
-      <main className="landing-main">
+      <main className={page === 'landing' ? 'landing-main landing-main--home' : 'landing-main'}>
         <div className="landing-page-content" key={page}>
           {page === 'landing' && (
             <section id="home" className="hero-section">
@@ -198,10 +198,11 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin }: Landing
                       </linearGradient>
                       <filter
                         id="softShadow"
-                        x="-15%"
-                        y="-15%"
-                        width="130%"
-                        height="140%"
+                        filterUnits="userSpaceOnUse"
+                        x="-64"
+                        y="-64"
+                        width="648"
+                        height="548"
                       >
                         <feDropShadow
                           dx="0"
@@ -212,23 +213,6 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin }: Landing
                         />
                       </filter>
                     </defs>
-
-                    {/* Ambient backdrop */}
-                    <circle cx="270" cy="210" r="175" fill="#efeaff" />
-                    <circle
-                      cx="405"
-                      cy="95"
-                      r="48"
-                      fill="#e4dcff"
-                      opacity="0.7"
-                    />
-                    <circle
-                      cx="105"
-                      cy="325"
-                      r="36"
-                      fill="#e7e0ff"
-                      opacity="0.8"
-                    />
 
                     {/* Client message card (left) */}
                     <g filter="url(#softShadow)">
@@ -520,37 +504,6 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin }: Landing
           {page === 'features' && <FeatureShowcase />}
           {page === 'how-it-works' && <WorkflowShowcase />}
         </div>
-
-        <section className="landing-section landing-cta-section">
-          <div className="containerx">
-            <div className="cta-banner">
-              <div>
-                <h2>Ready to clarify your next client brief?</h2>
-                <p>
-                  Create your ScopeWise account in seconds and start turning
-                  vague requests into clear agreements.
-                </p>
-              </div>
-              <div className="hero-actions">
-                <button
-                  type="button"
-                  className="primary hero-btn"
-                  onClick={onGetStarted}
-                >
-                  Get Started
-                  <ArrowRight />
-                </button>
-                <button
-                  type="button"
-                  className="secondary hero-btn"
-                  onClick={onLogin}
-                >
-                  Log in
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
       </main>
 
       <footer className="landing-footer">

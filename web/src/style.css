@@ -978,9 +978,21 @@ label {
   position: relative;
   z-index: 1;
   flex: 1;
+  padding-bottom: 0;
 }
 .landing-page-content {
   animation: landing-page-enter 280ms ease-out both;
+}
+/* Once the shared bottom banner is gone, let the home hero use the available
+   viewport height rather than leaving an empty section above the footer. */
+.landing-main--home,
+.landing-main--home .landing-page-content {
+  display: flex;
+  flex-direction: column;
+}
+.landing-main--home .landing-page-content,
+.landing-main--home .hero-section {
+  flex: 1;
 }
 @keyframes landing-page-enter {
   from {
@@ -1005,17 +1017,9 @@ label {
   display: grid;
   align-items: center;
   padding: 64px 0 72px;
-  background:
-    radial-gradient(
-      680px 360px at 85% 18%,
-      rgba(98, 65, 219, 0.11),
-      transparent 70%
-    ),
-    radial-gradient(
-      520px 320px at 10% 80%,
-      rgba(181, 165, 255, 0.18),
-      transparent 70%
-    );
+  /* The page-wide Ghost Fibers canvas is the only decorative backdrop.
+     Keep the section transparent to avoid visible gradient boundaries. */
+  background: transparent;
 }
 /* A single viewport-sized canvas stays behind every landing section while scrolling. */
 .landing-fibers {
@@ -1110,15 +1114,13 @@ label {
   width: 100%;
   max-width: 500px;
   height: auto;
+  overflow: visible;
 }
 .landing-section {
   padding: 68px 0;
 }
 .landing-detail-section {
   padding: 68px 0 48px;
-}
-.landing-cta-section {
-  padding-top: 24px;
 }
 .section-head {
   text-align: center;
@@ -1223,28 +1225,6 @@ label {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-.cta-banner {
-  background: linear-gradient(135deg, #f3efff 0%, #ffffff 60%, #efeaff 100%);
-  border: 1px solid #dfd7fb;
-  border-radius: 20px;
-  padding: 36px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 24px;
-  flex-wrap: wrap;
-}
-.cta-banner h2 {
-  font-family: var(--title);
-  font-size: clamp(22px, 2.8vw, 28px);
-  font-weight: 800;
-  letter-spacing: -0.6px;
-  margin: 0 0 6px;
-}
-.cta-banner p {
-  margin: 0;
-  color: var(--dim);
 }
 .landing-footer {
   position: relative;
@@ -1487,9 +1467,6 @@ label {
   }
   .landing-detail-section {
     padding: 40px 0 28px;
-  }
-  .landing-cta-section {
-    padding-bottom: 40px;
   }
   .feature-grid {
     grid-template-columns: 1fr;
