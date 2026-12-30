@@ -132,6 +132,8 @@ function App() {
   const [publicPage, setPublicPage] = useState<'landing' | 'login' | 'register'>(
     'landing',
   )
+  const [invitations,setInvitations] = useState(false)
+  const [inviteStatus,setInviteStatus] = useState('')
   const [mode, setMode] = useState<Mode>('loading')
   const [history, setHistory] = useState<Snapshot[]>([])
   const [stage, setStage] = useState<Stage | null>(null)
@@ -207,9 +209,10 @@ function App() {
     const ctrl = new AbortController()
     const t = setTimeout(() => ctrl.abort(), 5000)
     request('/health', ctrl.signal)
-      .then((r) =>
-        setMode(r.mode === 'live' && r.live_ready === false ? 'manual' : r.mode),
-      )
+      .then((r) => {
+        setInvitations(Boolean(r.invitations))
+        setMode(r.mode === 'live' && r.live_ready === false ? 'manual' : r.mode)
+      })
       .catch(() => setMode('offline'))
       .finally(() => clearTimeout(t))
     return () => ctrl.abort()
@@ -395,6 +398,7 @@ function App() {
     })
   }
   function openClientPortal() {
+    setInviteStatus('')
     if (!current?.ready || current.approved || feedback) return
     projectAction(async () => {
       const p = await request(
@@ -2259,6 +2263,17 @@ function App() {
                   label="Copy portal link"
                   text={portalLink(portalBaseUrl, portalToken)}
                 />
+                {invitations && clientEmail && (
+                  <button className="secondary" disabled={working || !!inviteStatus} onClick={()=>{
+                    if (!confirm('Send this private review link to '+clientEmail+'?')) return
+                    projectAction(async()=>{
+                      await request('/v1/projects/'+projectId+'/invite/'+portalToken,AbortSignal.timeout(20000),{})
+                      setInviteStatus('Invitation accepted by email provider.')
+                    })
+                  }}>Email review link</button>
+                )}
+                {inviteStatus && <p role="status">{inviteStatus}</p>}
+                {projectError && <p role="alert">{projectError}</p>}
                 <button className="primary" onClick={() => setModal(null)}>
                   <ExternalLink />
                   Open portal preview

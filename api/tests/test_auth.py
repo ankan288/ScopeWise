@@ -118,3 +118,38 @@ def test_reset_by_email(monkeypatch):
     assert client.get('/v1/auth/me').status_code==401
     assert client.post('/v1/auth/reset-password',json=payload).status_code==400
     assert client.post('/v1/auth/login',json=dict(email=user['email'],password=payload['new_password'])).is_success
+
+
+def test_resend_invite_is_bound_to_recipient_and_pending_link(monkeypatch):
+    import json
+    import httpx
+    from app import mail
+    from app.contracts import ROOT
+    monkeypatch.setenv("RESEND_API_KEY","test")
+    monkeypatch.setenv("RESEND_FROM","Workspace <sender@example.org>")
+    monkeypatch.setenv("PUBLIC_APP_URL","https://workspace.example.org")
+    seen=[]
+    def send(url, **kwargs):
+        assert url=="https://api.resend.com/emails"
+        assert kwargs["headers"]["Authorization"]=="Bearer test"
+        seen.append(kwargs)
+        return httpx.Response(200,json={"id":"accepted"})
+    monkeypatch.setattr(mail.httpx,"post",send)
+    assert client.post("/v1/auth/register",json=dict(full_name="Test",email="user@example.com",
+                                                        password="FixturePass123")).is_success
+    snap=json.loads((ROOT/"fixtures/v3-check.json").read_text())
+    snap.pop("request_id")
+    snap.update(ready=True, blockers=[])
+    assert client.post("/v1/projects",json=dict(id="demo",title="Test",history=[snap],
+                                                 client_email="client@example.net")).is_success
+    token=client.post("/v1/projects/demo/portal",json={"version":3}).json()["token"]
+    path="/v1/projects/demo/invite/"+token
+    assert TestClient(main.app).post(path).status_code==401
+    assert client.post(path).json()["accepted"]
+    assert seen[0]["json"]["to"]==["client@example.net"]
+    assert "https://workspace.example.org/?portal="+token in seen[0]["json"]["text"]
+    assert client.post("/v1/portal/"+token+"/revoke").is_success
+    assert client.post(path).status_code==404
+    assert len(seen)==1
+    monkeypatch.setattr(mail.httpx,"post",lambda *a,**kw:httpx.Response(429))
+    assert not mail.deliver("user@example.org","Subject","Message")

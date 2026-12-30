@@ -276,6 +276,7 @@ def health():
         "mode": m,
         "live_ready": live_ready,
         "fallback_configured": has_grok,
+        "invitations": bool(mail.invitation_origin()),
     }
 
 
@@ -393,6 +394,38 @@ def portal_create(project_id: str, data: PortalCreate, request: Request):
     if not portal:
         return error(404, "not_found", "Project or version not found.")
     return portal
+
+
+@app.post("/v1/projects/{project_id}/invite/{token}")
+def invite(project_id: str, token: str, request: Request):
+    import hashlib
+    denied = security.check_rbac(request, "portal")
+    if denied:
+        return error(*denied)
+    project = storage.get_project(project_id, request.state.uid)
+    if not project or not any(p["token"] == token and p["status"] == "pending"
+                              and p["version"] == project["version"] for p in project["portals"]):
+        return error(404, "missing", "Pending review not found.")
+    origin = mail.invitation_origin()
+    if not origin:
+        return error(503, "unavailable", "Set up hosted email first.")
+    recipient = project["client_email"]
+    if not recipient:
+        return error(422, "email", "Save a client email first.")
+    now = time.monotonic()
+    bucket = rate_buckets["invite:" + request.state.uid]
+    while bucket and now - bucket[0] >= 3600:
+        bucket.popleft()
+    if len(bucket) >= 10:
+        return error(429, "limited", "Invitation limit reached. Try again later.")
+    bucket.append(now)
+    key = hashlib.sha256((token + ":" + recipient).encode()).hexdigest()
+    body = (f"Please review version {project['version']} of the brief on ScopeWise. "
+            f"This link is private.\n\n{origin}/?portal={token}\n\n"
+            "If you did not expect this invitation, ignore it.")
+    if not mail.deliver(recipient, "ScopeWise review invitation", body, key=key):
+        return error(502, "send_failed", "Email was not confirmed. Check the address or copy the link.")
+    return {"accepted": True}
 
 
 @app.post("/v1/portal/{token}/revoke")
