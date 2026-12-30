@@ -1,11 +1,11 @@
 # ScopeWise verification record
 
-30 December 2026 · [Hosting integration checks](https://github.com/ankan288/ScopeWise/actions/workflows/verify.yml?query=branch%3Astack%2F5-ai) · Python 3.12, Node 24, isolated SQLite and PostgreSQL databases and Chromium
+30 December 2026 · [Verification runs](https://github.com/ankan288/ScopeWise/actions/workflows/verify.yml) · Python 3.12, Node 24, isolated SQLite and PostgreSQL databases and Chromium
 
 | Check | Result |
 |---|---|
-| FastAPI and storage | 86 tests passed with TEST_DATABASE_URL set on Python 3.12 |
-| React helpers | 12 tests passed on Node 24 |
+| FastAPI and storage | 123 tests passed with TEST_DATABASE_URL set on Python 3.12 |
+| React helpers | 23 tests passed on Node 24 |
 | Production bundle | Type checking and Vite build passed |
 | Chromium | Two automated journeys passed, covering registration, login, browser refresh, version history, mobile layout, portal review, PDF export and deletion |
 | Data isolation | An anonymous visitor cannot list, open, save, share or delete projects. A second account cannot retrieve another account’s email through its project list, open its project or revoke its link. Rotating the session key invalidates the previous token. |
@@ -22,6 +22,21 @@
 | Can you also make an Android app? | Scope |
 | We don’t need a cart, but please add an Android app. | Scope only |
 | No payment needed. Can you add checkout? | Payment on the second sentence |
+
+## ER.docx regression coverage
+
+Run the two test_er modules in api/tests and web/tests/review.test.ts with the suites below. The 37 backend cases simulate provider mistakes in English, Banglish and Bengali. The nine frontend cases check question selection and review states.
+
+| Report item | Expected result |
+|---|---|
+| 1, 12 | An urgent launch without a date stays unclear across different simulated verdicts. |
+| 2, 3 | Preserve explicit exclusions and ask only about the remaining service. Conflicting instructions carry two source quotes. |
+| 4 | Mask instruction-like passages before analysis and check numeric budget evidence. These pattern checks cannot detect every adversarial paraphrase. |
+| 5, 6 | Omit redundant questions on supported proposals and confirmed rows. Use business-specific defaults for six site categories. |
+| 7, 8, 9 | Keep short feature lists and ask targeted questions about references or unnamed pages. Partial details live in evidence and the open question until resolved. |
+| 10, 11 | Omit irrelevant unclear candidates, distinguish review states and replace internal terminology. |
+
+The additional Chromium journey feeds three synthetic messages through the test server with an empty extraction. It checks the restored scope and open question in the saved brief. This measures application behavior with controlled inputs. Model quality on new client messages still needs live evaluation.
 
 ## Hosted architecture tests
 
