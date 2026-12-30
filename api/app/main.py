@@ -4,7 +4,8 @@ import time
 import sqlite3
 from collections import defaultdict, deque
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, BackgroundTasks
+from . import mail
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -214,8 +215,13 @@ def auth_logout(request: Request):
 
 
 @app.post("/v1/auth/forgot-password")
-def auth_forgot_password(data: ForgotPasswordRequest):
-    storage.create_password_reset(data.email)
+def auth_forgot_password(data: ForgotPasswordRequest, tasks: BackgroundTasks):
+    if not mail.configured() and security.require_auth():
+        return error(503, "mail_unavailable", "Email recovery is unavailable. Contact your workspace operator.")
+    code = storage.create_password_reset(data.email)
+    if code:
+        tasks.add_task(mail.deliver, data.email, "Reset your ScopeWise password",
+            f"Enter this single-use code in ScopeWise within one hour.\n\n{code}\n\nIgnore this message if you did not request it.")
     return {
         "ok": True,
         "message": "If an account exists for that email, password reset instructions have been prepared.",
@@ -340,10 +346,14 @@ def portal_get(token: str):
 
 
 @app.post("/v1/portal/{token}/respond")
-def portal_respond(token: str, data: PortalRespond):
+def portal_respond(token: str, data: PortalRespond, tasks: BackgroundTasks):
     portal = storage.respond_portal(token, data.action, data.client_name, data.comment)
     if not portal:
         return error(404, "not_found", "Approval link not found.")
+    recipient = storage.project_email(portal["project_id"])
+    if recipient:
+        tasks.add_task(mail.deliver, recipient, "ScopeWise review update",
+            f"Version {portal['version']} of {portal['title']} was reviewed. Status is {portal['status'].replace('_',' ')}. Open Projects to see the response.")
     return portal
 
 

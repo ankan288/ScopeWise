@@ -62,6 +62,7 @@ export type ProjectSummary = {
   ready: boolean
   version: number
   approved_version: number | null
+  changes_requested?: boolean
   pending_approvals?: number
   updated_at: string
 }

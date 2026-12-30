@@ -1056,7 +1056,7 @@ function App() {
               (p) => p.approved_version !== null,
             ).length
             const filtered = projects.filter((p) => {
-              const pStatus =
+              const pStatus = p.changes_requested ? "Changes requested" :
                 (p.pending_approvals || 0) > 0
                   ? 'Pending approval'
                   : p.approved_version !== null
@@ -1087,7 +1087,7 @@ function App() {
                 if (f.operator === 'is not' ? matches : !matches) return false
               }
               if (dashQuery.trim()) {
-                const q = dashQuery.toLowerCase()
+                const q = dashQuery.trim().toLowerCase()
                 return (
                   p.title.toLowerCase().includes(q) ||
                   p.client_name.toLowerCase().includes(q) ||
@@ -1216,7 +1216,7 @@ function App() {
                   <ProjectFilters
                     filters={dashFilters}
                     setFilters={setDashFilters}
-                    clients={uniqueClients}
+                    clients={projects.some(p=>!p.client_name) ? [...uniqueClients, 'Unassigned client'] : uniqueClients}
                   />
                 </div>
                 {!filtered.length ? (
@@ -1242,14 +1242,14 @@ function App() {
                           <span
                             className={
                               'chip ' +
-                              (p.approved_version
+                              (p.changes_requested ? 'disputed' : p.approved_version
                                 ? 'confirmed'
                                 : p.ready
                                   ? 'pending'
                                   : 'unclear')
                             }
                           >
-                            {p.approved_version
+                            {p.changes_requested ? 'Changes requested' : p.approved_version
                               ? `Approved v${p.approved_version}`
                               : p.ready
                                 ? `Ready v${p.version}`
@@ -1706,7 +1706,8 @@ function App() {
                 <p className="notice">
                   Changes requested by {feedback.client_name} on version{' '}
                   {feedback.version}. {feedback.comment} Save a revision before
-                  requesting sign-off again.
+                  requesting sign-off again.{' '}
+                  {feedback.comment && <button className="plain" onClick={()=>{ setText(feedback.comment || ''); setReply(true);goTop() }}>Review as reply</button>}
                 </p>
               )}
               {messages.length >= 10 && (

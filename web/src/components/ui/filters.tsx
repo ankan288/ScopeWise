@@ -31,6 +31,7 @@ export type ProjectFilter = {
 }
 
 export const STATUS_VALUES = [
+  'Changes requested',
   'Pending approval',
   'Ready for review',
   'Approved',

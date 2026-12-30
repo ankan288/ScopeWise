@@ -40,6 +40,9 @@ export function LoginPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [forgotOpen, setForgotOpen] = useState(false)
+  const [code,setCode]=useState('')
+  const [replacement,setReplacement]=useState('')
+  const [sent,setSent]=useState(false)
   const [forgotEmail, setForgotEmail] = useState('')
   const [forgotBusy, setForgotBusy] = useState(false)
   const [forgotMsg, setForgotMsg] = useState('')
@@ -86,11 +89,17 @@ export function LoginPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
     }
     setForgotBusy(true)
     try {
+      if(sent){
+        await request('/v1/auth/reset-password',AbortSignal.timeout(15000),{token:code.trim(),new_password:replacement})
+        setReplacement('');setCode('');setSent(false);setForgotOpen(false);setEmail(cleanEmail);setPassword('');setForgotMsg('')
+        return
+      }
       const res = await request(
         '/v1/auth/forgot-password',
         AbortSignal.timeout(15000),
         { email: cleanEmail },
       )
+      setSent(true)
       setForgotMsg(
         res.message ||
           'If an account exists for that email, password reset instructions have been prepared.',
@@ -254,6 +263,11 @@ export function LoginPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
                 </div>
               </label>
 
+              {sent && <>
+              <label>Reset code<input autoComplete="one-time-code" value={code} onChange={e=>setCode(e.target.value)} /></label>
+              <label>New password<input type="password" autoComplete="new-password" placeholder="At least 8 characters, letter & number" value={replacement} onChange={e=>setReplacement(e.target.value)} /></label>
+              <button type="button" className="plain" onClick={()=>{setSent(false);setForgotMsg('');setCode('');setReplacement('')}}>Request another code</button>
+              </>}
               {forgotErr && (
                 <p role="alert" className="notice auth-error">
                   {forgotErr}
@@ -277,7 +291,7 @@ export function LoginPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
                     Sending…
                   </>
                 ) : (
-                  'Send reset instructions'
+                  sent ? 'Reset password' : 'Send reset instructions'
                 )}
               </button>
 

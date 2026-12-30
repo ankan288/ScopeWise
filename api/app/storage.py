@@ -131,12 +131,19 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def project_email(project_id):
+    with _connect() as conn:
+        row = conn.execute("SELECT email FROM users JOIN projects ON projects.owner_id=users.id WHERE projects.id=?", (project_id,)).fetchone()
+        return row[0] if row else None
+
+
 def list_projects(owner: str) -> dict:
     with _connect() as conn:
         rows = conn.execute(
             """
             SELECT p.id, p.title, p.client_name, p.client_email, p.score, p.ready,
                    p.version, p.approved_version, p.updated_at,
+                   EXISTS(SELECT 1 FROM portals t WHERE t.project_id=p.id AND t.version=p.version AND t.status='changes_requested') AS changes_requested,
                    (SELECT COUNT(*) FROM portals pt WHERE pt.project_id = p.id AND pt.version = p.version AND pt.status = 'pending') AS pending_approvals
             FROM projects p WHERE p.owner_id=?
             ORDER BY p.updated_at DESC
@@ -163,6 +170,7 @@ def list_projects(owner: str) -> dict:
                 "ready": bool(r["ready"]),
                 "version": r["version"],
                 "approved_version": _current_approval(r),
+                "changes_requested": bool(r["changes_requested"]),
                 "pending_approvals": r["pending_approvals"],
                 "updated_at": r["updated_at"],
             }
@@ -608,7 +616,7 @@ def reset_password_with_token(token: str, new_password: str) -> bool:
             (pw_hash, row["user_id"]),
         )
         conn.execute(
-            "UPDATE password_resets SET used = 1 WHERE token = ?", (token.strip(),)
+            "UPDATE password_resets SET used = 1 WHERE user_id = ?", (row["user_id"],)
         )
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["user_id"],))
         conn.commit()
