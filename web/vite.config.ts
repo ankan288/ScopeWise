@@ -9,8 +9,27 @@ const brotli = promisify(brotliCompress)
 const gzipAsync = promisify(gzip)
 
 export default defineConfig({
+  build: { minify: 'esbuild' },
   plugins: [
     tailwindcss(),
+    {
+      name: 'scopewise-preload-critical-fonts',
+      apply: 'build',
+      // Keep the exact original variable-font files and all language subsets.
+      // The two latin faces are used by the heading and body on every page.
+      transformIndexHtml: {
+        order: 'post',
+        handler(_html, ctx) {
+          return Object.values(ctx.bundle ?? {})
+            .filter(asset => asset.type === 'asset' && /(?:^|\/)(?:dm-sans|manrope)-latin-wght-normal-[\w-]+\.woff2$/.test(asset.fileName))
+            .map(asset => ({
+              tag: 'link',
+              attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: 'anonymous', href: '/' + asset.fileName },
+              injectTo: 'head' as const,
+            }))
+        },
+      },
+    },
     {
       name: 'scopewise-precompressed-assets',
       apply: 'build',

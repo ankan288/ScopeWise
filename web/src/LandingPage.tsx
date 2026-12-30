@@ -75,7 +75,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
             className="logo"
             onClick={(event) => navigate(event, 'landing')}
           >
-            <img src="/mark.svg" alt="" />
+            <img src="/mark.svg" width={40} height={40} alt="" />
             Scope<span>Wise</span>
           </a>
 
@@ -495,7 +495,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
       <footer className="landing-footer">
         <div className="containerx between wrap gap-3">
           <div className="logo">
-            <img src="/mark.svg" alt="" />
+            <img src="/mark.svg" width={40} height={40} alt="" />
             Scope<span>Wise</span>
           </div>
           <p className="small">

@@ -4,15 +4,17 @@ import type { AuthUser } from './AuthPages'
 import { request } from './api'
 import { PUBLIC_PATHS, publicPageFromPath, shouldPlayLandingPreloader, type PublicPage } from './publicRoutes'
 import { PageLoadBoundary, PageLoading } from './PageLoading'
+import Preloader from '@/components/ui/preloader'
 import '@fontsource-variable/dm-sans/index.css'
 import '@fontsource-variable/manrope/index.css'
 import './style.css'
 
-const LandingPage = lazy(() => import('./LandingPage').then(m => ({ default: m.LandingPage })))
-const LoginPage = lazy(() => import('./AuthPages').then(m => ({ default: m.LoginPage })))
-const RegisterPage = lazy(() => import('./AuthPages').then(m => ({ default: m.RegisterPage })))
+const loadLandingPage = () => import('./LandingPage')
+const loadAuthPages = () => import('./AuthPages')
+const LandingPage = lazy(() => loadLandingPage().then(m => ({ default: m.LandingPage })))
+const LoginPage = lazy(() => loadAuthPages().then(m => ({ default: m.LoginPage })))
+const RegisterPage = lazy(() => loadAuthPages().then(m => ({ default: m.RegisterPage })))
 const Workspace = lazy(() => import('./Workspace'))
-const Preloader = lazy(() => import('@/components/ui/preloader'))
 
 function App() {
   const [authUser, setAuthUser] = useState<AuthUser | null>(null)
@@ -78,6 +80,15 @@ function App() {
       .finally(() => {
         if (!ctrl.signal.aborted) setAuthChecking(false)
       })
+    // Warm just the requested public route in parallel with the session check.
+    // Rendering still waits for auth; workspace and PDF code remain deferred.
+    const initialPage = publicPageFromPath(window.location.pathname)
+    const warmup = initialPage === 'login' || initialPage === 'register'
+      ? loadAuthPages()
+      : loadLandingPage()
+    void warmup.catch(() => { /* The lazy page boundary handles load errors. */ })
+    if (initialPage === 'features') void import('./MarketingDetails').catch(() => {})
+    if (initialPage === 'how-it-works') void import('./WorkflowShowcase').catch(() => {})
     return () => ctrl.abort()
   }, [portalToken])
 

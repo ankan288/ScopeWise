@@ -1,18 +1,16 @@
-import { useEffect, useState } from 'react'
-import { motion, useReducedMotion, type Variants } from 'motion/react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import './preloader.css'
 
 // Greeting sequence and curved reveal adapted from the supplied 21st.dev
-// Preloader component by @info-mdshakeeb.
+// Preloader component by @info-mdshakeeb. Native CSS keeps the same animation
+// without downloading the workspace's general-purpose animation library.
 const words = ['Hello', 'Bonjour', 'Ciao', 'Olà', 'やあ', 'Hallå', 'Guten tag', 'হ্যালো']
-const ease = [0.76, 0, 0.24, 1] as const
-const textOpacity: Variants = {
-  initial: { opacity: 0 },
-  enter: { opacity: 0.75, transition: { duration: 1, delay: 0.2 } },
-}
-const slideUp: Variants = {
-  initial: { y: '0%' },
-  exit: { y: '-100%', transition: { duration: 0.8, ease, delay: 0.2 } },
+const motionQuery = '(prefers-reduced-motion: reduce)'
+const getReducedMotion = () => window.matchMedia(motionQuery).matches
+function subscribeReducedMotion(notify: () => void) {
+  const media = window.matchMedia(motionQuery)
+  media.addEventListener('change', notify)
+  return () => media.removeEventListener('change', notify)
 }
 
 interface PreloaderProps {
@@ -22,11 +20,7 @@ interface PreloaderProps {
 export default function Preloader({ onComplete }: PreloaderProps) {
   const [index, setIndex] = useState(0)
   const [isExiting, setIsExiting] = useState(false)
-  const [dimension, setDimension] = useState(() => ({
-    width: window.innerWidth,
-    height: window.innerHeight,
-  }))
-  const reducedMotion = useReducedMotion()
+  const reducedMotion = useSyncExternalStore(subscribeReducedMotion, getReducedMotion, () => false)
 
   useEffect(() => {
     if (reducedMotion) {
@@ -53,65 +47,37 @@ export default function Preloader({ onComplete }: PreloaderProps) {
 
   useEffect(() => {
     if (reducedMotion) return
-    const resize = () =>
-      setDimension({ width: window.innerWidth, height: window.innerHeight })
     const previousOverflow = document.documentElement.style.overflow
     document.documentElement.style.overflow = 'hidden'
-    window.addEventListener('resize', resize)
-    return () => {
-      window.removeEventListener('resize', resize)
-      document.documentElement.style.overflow = previousOverflow
-    }
+    return () => { document.documentElement.style.overflow = previousOverflow }
   }, [reducedMotion])
 
   if (reducedMotion) return null
 
-  const { width, height } = dimension
-  const initialPath = `M0 0 L${width} 0 L${width} ${height} Q${width / 2} ${height + 300} 0 ${height} L0 0`
-  const targetPath = `M0 0 L${width} 0 L${width} ${height} Q${width / 2} ${height} 0 ${height} L0 0`
-  const curve: Variants = {
-    initial: { d: initialPath },
-    exit: {
-      d: targetPath,
-      transition: { duration: 0.7, ease, delay: 0.3 },
-    },
-  }
-
   return (
-    <motion.div
-      className="scopewise-preloader"
+    <div
+      className={`scopewise-preloader${isExiting ? ' scopewise-preloader--exiting' : ''}`}
       role="status"
       aria-label="Welcome to ScopeWise"
-      variants={slideUp}
-      initial="initial"
-      animate={isExiting ? 'exit' : 'initial'}
-      onAnimationComplete={(definition) => {
-        if (definition === 'exit') onComplete()
+      onAnimationEnd={(event) => {
+        // Ignore the bubbling greeting/curve animation events.
+        if (isExiting && event.target === event.currentTarget && event.animationName === 'scopewise-preloader-exit') onComplete()
       }}
     >
-      <motion.p
-        className="scopewise-preloader__greeting"
-        aria-hidden="true"
-        variants={textOpacity}
-        initial="initial"
-        animate="enter"
-      >
+      <p className="scopewise-preloader__greeting" aria-hidden="true">
         <span className="scopewise-preloader__dot" />
         {words[index]}
-      </motion.p>
+      </p>
+      {/* The white overlay supplies the rectangle. Scaling only its curved
+          bottom strip reproduces the original quadratic path morph exactly. */}
       <svg
         className="scopewise-preloader__curve"
-        viewBox={`0 0 ${width} ${height + 300}`}
+        viewBox="0 0 1000 300"
         preserveAspectRatio="none"
         aria-hidden="true"
       >
-        <motion.path
-          variants={curve}
-          initial="initial"
-          animate={isExiting ? 'exit' : 'initial'}
-          fill="#fff"
-        />
+        <path d="M1000 0 Q500 300 0 0 Z" fill="#fff" />
       </svg>
-    </motion.div>
+    </div>
   )
 }

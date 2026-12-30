@@ -50,6 +50,7 @@ header > .containerx {
 }
 .logo img {
   width: 37px;
+  height: auto;
   margin-right: 9px;
 }
 .logo span,
