@@ -33,7 +33,9 @@ if __name__ == "__main__":
     if sys.version_info < (3, 11):
         raise SystemExit("Use Python 3.11 or newer to start ScopeWise. Python 3.12 is recommended.")
     if not (ROOT / "web/dist/index.html").exists():
-        raise SystemExit("Build web/ first with npm ci and npm run build.")
+        npm = "npm.cmd" if os.name == "nt" else "npm"
+        subprocess.run([npm, "ci"], cwd=ROOT / "web", check=True)
+        subprocess.run([npm, "run", "build"], cwd=ROOT / "web", check=True)
     if not PYTHON.exists():
         print("Setting up a local Python environment…", flush=True)
         venv.create(ENV, with_pip=True)

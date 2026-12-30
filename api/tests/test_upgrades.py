@@ -12,6 +12,7 @@ client = TestClient(main.app)
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
     monkeypatch.setenv("SCOPEWISE_DB_PATH", str(tmp_path / "test.db"))
+    monkeypatch.setenv("REQUIRE_AUTH", "false")
     monkeypatch.setenv("APP_MODE", "fixture")
 
 

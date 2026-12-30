@@ -1,11 +1,17 @@
 services:
   - type: web
     name: scopewise-api
-    runtime: python
-    buildCommand: pip install -r api/requirements.txt
-    startCommand: cd api && uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-access-log
+    runtime: docker
     healthCheckPath: /health
+    disk:
+      name: scopewise-data
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
+      - key: REQUIRE_AUTH
+        value: "true"
+      - key: COOKIE_SECURE
+        value: "true"
       - key: APP_MODE
         value: live
       - key: GEMINI_MODEL
@@ -19,4 +25,4 @@ services:
       - key: ALLOWED_ORIGIN
         sync: false
       - key: SCOPEWISE_DB_PATH
-        value: /tmp/scopewise.db
+        value: /var/data/scopewise.db

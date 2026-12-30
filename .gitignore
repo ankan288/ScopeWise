@@ -13,3 +13,5 @@ test-output/
 *.db
 *.db-*
 .ruff_cache/
+web/dist/
+evidence/BUILD.txt
