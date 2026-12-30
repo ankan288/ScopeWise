@@ -39,7 +39,7 @@ If both files exist, ScopeWise defaults to `api/scopewise.db`. To reopen an olde
 3. The reviewer enters a name, optionally adds notes and chooses **Approve** or **Request changes**. The owner can select **Refresh client response** or reopen the project. A response closes that version for further submissions. Saving a revision retires earlier pending links and requires fresh approval.
 4. If a link is missing, confirm the project still exists under **Projects** on that server. Check that the deployment kept its database across restarts. A new database cannot recover old links.
 
-ScopeWise review links contain `?portal=`. GitHub repository collaborator invitations are handled separately by GitHub. The app sends no email invitations.
+ScopeWise review links contain `?portal=`. GitHub repository collaborator invitations are handled separately by GitHub. With an email provider and PUBLIC_APP_URL configured, the owner can also send a private review link from the portal dialog.
 
 ## Five-minute walkthrough
 

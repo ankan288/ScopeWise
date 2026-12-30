@@ -17,3 +17,9 @@ For an existing workspace, stop writes, keep the original disk and take a consis
 Create a private R2 bucket. Grant the backend a bucket-scoped object read/write token. Set R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY only on Render. Use a separate bucket for each environment. No public bucket or browser storage token is required.
 
 Open a saved brief and expand **Private project files**. Attach an original up to 4 MiB, download it, then remove it. Importing text alone never saves a file. Version links exclude attachments. Deletion hides the file immediately and attempts physical removal. During a provider outage, run `python -c "from app.main import files; files.cleanup()"` from api/ on a schedule to retry batches of 100. Preserve the bucket and object prefix when migrating the database.
+
+## Resend
+
+Set RESEND_API_KEY, RESEND_FROM (a verified sender) and PUBLIC_APP_URL (the HTTPS Vercel origin) on Render. Resend takes precedence over optional SMTP. Reset codes, owner notifications and scheduled reminders use the same transport. The login recovery link stays hidden. The reminder scheduler is optional and runs separately.
+
+Save a client email, open Client portal and choose Email review link. Confirm the recipient before sending. The server uses the saved client address and a pending link for that owner. Acceptance means the email provider acknowledged the request. Verify actual delivery using a mailbox you control before inviting others.
