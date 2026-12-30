@@ -1016,7 +1016,7 @@ label {
   min-height: 600px;
   display: grid;
   align-items: center;
-  padding: 64px 0 72px;
+  padding: clamp(32px, 5svh, 56px) 0;
   /* The page-wide Ghost Fibers canvas is the only decorative backdrop.
      Keep the section transparent to avoid visible gradient boundaries. */
   background: transparent;
@@ -1040,60 +1040,63 @@ label {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-  gap: 44px;
+  /* Expand only the home hero; shared navigation, footer and detail pages
+     still use the normal container width. */
+  width: min(92vw, 1900px);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: clamp(32px, 4vw, 80px);
   align-items: center;
 }
 .hero-pill {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 6px 13px;
+  padding: clamp(6px, 0.48vw, 9px) clamp(13px, 0.95vw, 18px);
   border-radius: 999px;
   background: var(--soft);
   color: var(--accent);
-  font-size: 13px;
+  font-size: clamp(13px, 1.02vw, 17px);
   font-weight: 650;
-  margin-bottom: 18px;
+  margin-bottom: clamp(18px, 1.35vw, 26px);
 }
 .hero-pill svg.lucide {
-  width: 15px;
-  height: 15px;
+  width: clamp(15px, 1.1vw, 20px);
+  height: clamp(15px, 1.1vw, 20px);
 }
 .hero-copy h1 {
   font-family: var(--title);
-  font-size: clamp(32px, 4.4vw, 48px);
+  font-size: clamp(40px, min(4.15vw, 8.7svh), 80px);
   font-weight: 800;
   line-height: 1.12;
-  letter-spacing: -1.4px;
-  margin: 0 0 18px;
+  letter-spacing: -0.032em;
+  margin: 0 0 clamp(18px, 1.5vw, 28px);
   color: #191930;
 }
 .hero-sub {
-  font-size: 17px;
+  font-size: clamp(17px, 1.35vw, 23px);
   line-height: 1.6;
   color: var(--dim);
-  margin: 0 0 28px;
-  max-width: 540px;
+  margin: 0 0 clamp(28px, 2.15vw, 40px);
+  max-width: 35em;
 }
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: clamp(12px, 0.95vw, 18px);
   align-items: center;
 }
 .hero-btn {
-  padding: 13px 22px;
+  padding: clamp(13px, 1vw, 19px) clamp(22px, 1.8vw, 34px);
   border-radius: 11px;
-  font-size: 15px;
+  font-size: clamp(15px, 1.15vw, 19px);
 }
 .hero-trust {
   display: flex;
   flex-wrap: wrap;
-  gap: 18px;
-  margin-top: 26px;
+  gap: clamp(18px, 1.45vw, 28px);
+  margin-top: clamp(26px, 1.9vw, 36px);
   color: #4f5268;
-  font-size: 13.5px;
+  font-size: clamp(13.5px, 0.98vw, 17px);
   font-weight: 600;
 }
 .hero-trust span {
@@ -1102,8 +1105,8 @@ label {
   gap: 6px;
 }
 .hero-trust svg.lucide {
-  width: 16px;
-  height: 16px;
+  width: clamp(16px, 1.1vw, 21px);
+  height: clamp(16px, 1.1vw, 21px);
   color: var(--violet);
 }
 .hero-visual {
@@ -1112,7 +1115,9 @@ label {
 }
 .hero-svg {
   width: 100%;
-  max-width: 500px;
+  /* Scale the illustration with the hero while keeping it balanced on
+     wide but short laptop screens. */
+  max-width: min(100%, 860px, max(400px, calc((100svh - 200px) * 1.15)));
   height: auto;
   overflow: visible;
 }
@@ -1431,8 +1436,18 @@ label {
     );
   }
   .hero-grid {
-    grid-template-columns: 1fr;
+    width: min(90vw, 690px);
+    grid-template-columns: minmax(0, 1fr);
     gap: 32px;
+  }
+  .hero-copy h1 {
+    font-size: clamp(32px, 6.2vw, 52px);
+  }
+  .hero-sub {
+    font-size: 17px;
+  }
+  .hero-svg {
+    max-width: min(100%, 560px);
   }
   .steps-grid {
     grid-template-columns: 1fr;
