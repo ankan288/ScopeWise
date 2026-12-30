@@ -80,6 +80,20 @@ export function LandingPage({ onGetStarted, onLogin }: LandingProps) {
 
   return (
     <div className="landing-shell">
+      <div className="landing-fibers" aria-hidden="true">
+        <GhostFibers
+          glowColor="#8b5cf6"
+          layers={3}
+          twist={1.2}
+          threads={72}
+          fiberStyle="dots"
+          depthOfField={0.85}
+          hoverEffect="focus"
+          intro={true}
+          mouseInteraction={true}
+          lightMode={true}
+        />
+      </div>
       <header className="landing-header">
         <div className="containerx between">
           <a
@@ -190,20 +204,6 @@ export function LandingPage({ onGetStarted, onLogin }: LandingProps) {
 
       <main className="landing-main">
         <section id="home" className="hero-section">
-          <div className="hero-fibers" aria-hidden="true">
-            <GhostFibers
-              glowColor="#8b5cf6"
-              layers={3}
-              twist={1.2}
-              threads={72}
-              fiberStyle="dots"
-              depthOfField={0.85}
-              hoverEffect="focus"
-              intro={true}
-              mouseInteraction={true}
-              lightMode={true}
-            />
-          </div>
           <div className="containerx hero-grid">
             <div className="hero-copy">
               <span className="hero-pill">
