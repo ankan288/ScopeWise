@@ -953,6 +953,12 @@ label {
   flex: 1;
 }
 .hero-section {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 600px;
+  display: grid;
+  align-items: center;
   padding: 64px 0 72px;
   background:
     radial-gradient(
@@ -966,7 +972,18 @@ label {
       transparent 70%
     );
 }
+/* Decorative animation only; controls and content stay above it. */
+.hero-fibers {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.75;
+  mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.18) 30%, #000 72%);
+}
 .hero-grid {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: 1.05fr 0.95fr;
   gap: 44px;
@@ -1366,6 +1383,13 @@ label {
 }
 
 @media (max-width: 900px) {
+  .hero-section {
+    min-height: 0;
+  }
+  .hero-fibers {
+    opacity: 0.6;
+    mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.15) 35%, #000 85%);
+  }
   .hero-grid {
     grid-template-columns: 1fr;
     gap: 32px;
