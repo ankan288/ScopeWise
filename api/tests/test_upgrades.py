@@ -565,3 +565,42 @@ def test_reply_alerts_in_both_modes(reply, expected, monkeypatch):
         assert result.mode == ("live" if live else "heuristic")
         assert [a.field for a in result.alerts] == expected
         assert all(a.evidence.quote in reply for a in result.alerts)
+
+
+def test_groq_scope_fallback_and_key_selection(monkeypatch):
+    import asyncio
+    from app import provider
+    from app.contracts import ScopeCreepRequest
+
+    monkeypatch.setenv("GROK_API_KEY", "legacy")
+    monkeypatch.setenv("GROK_MODEL", "legacy-model")
+    monkeypatch.setenv("GROQ_API_KEY", "new-provider")
+    monkeypatch.setenv("GROQ_MODEL", "test-model")
+    calls = []
+
+    class Fake:
+        def __init__(self, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def post(self, url, headers, json):
+            import httpx
+            assert url == "https://api.groq.com/openai/v1/chat/completions"
+            assert headers["Authorization"] == "Bearer new-provider"
+            assert json["model"] == "test-model"
+            calls.append(url)
+            result = '{"alerts":[{"field":"scope","quote":"integrate shipping"}]}'
+            return httpx.Response(200, json={"choices":[{"message":{"content":result}}]})
+
+    monkeypatch.setattr(provider.httpx, "AsyncClient", Fake)
+    messages = snapshot(4)["messages"]
+    messages[-1]["text"] = "Can we integrate shipping?"
+    req = ScopeCreepRequest(request_id="fallback",messages=messages,current=snapshot(3)["decisions"])
+    result = asyncio.run(provider.detect_scope_creep(req, live=True))
+    assert len(calls) == 1 and result.mode == "live"
+    assert result.alerts[0].evidence.quote == "integrate shipping"

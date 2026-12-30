@@ -4,9 +4,9 @@ ScopeWise helps freelancers turn a website enquiry into a brief that a client ca
 
 ## Build and access
 
-- [Public repository](https://github.com/ankan288/ScopeWise) · [review branch](https://github.com/ankan288/ScopeWise/tree/fix/private-workspaces-scope) · 30 December 2026. GitHub reports public visibility. An independent signed-out access check remains outstanding.
+- [Public repository](https://github.com/ankan288/ScopeWise) · [review branch](https://github.com/ankan288/ScopeWise/tree/stack/5-ai) · 30 December 2026. GitHub reports public visibility. An independent signed-out access check remains outstanding.
 - [38-second fixture recording](https://github.com/ankan288/ScopeWise/actions/runs/52707756698/artifacts/18222972860) · [source revision](https://github.com/ankan288/ScopeWise/commit/71a7ed1b3ddb31b1bba3b8bfd81b52c9319bfb48)
-- [Build and recording](https://github.com/ankan288/ScopeWise/actions/workflows/verify.yml?query=branch%3Afix%2Fprivate-workspaces-scope). Select a successful run and download ScopeWise-walkthrough or ScopeWise-demo. GitHub artifact downloads require sign-in and expire. The video uses the fictional bakery example in fixture mode.
+- [Build and recording](https://github.com/ankan288/ScopeWise/actions/workflows/verify.yml?query=branch%3Astack%2F5-ai). Select a successful run and download ScopeWise-walkthrough or ScopeWise-demo. GitHub artifact downloads require sign-in and expire. The video uses the fictional bakery example in fixture mode.
 - **Judge ZIP** — Extract ScopeWise.zip, then double-click Start_BriefReady.bat on Windows or run `python3.12 start.py` elsewhere. Python 3.12 and internet access for first-run dependencies are required. The compiled web app is included. No Node installation or AI key is needed for the fixture walkthrough.
 - For a source run, install Python 3.12 and Node.js 24, extract the review branch, then run `python start.py`. Use an isolated database and create a test workspace account. See [setup and deployment](../README.md).
 
@@ -19,9 +19,9 @@ ScopeWise helps freelancers turn a website enquiry into a brief that a client ca
 
 ## Architecture and decisions
 
-React and TypeScript handle editing, comparison and PDF export. FastAPI checks the session and ownership for workspace operations. SQLite stores projects, version histories, keyed session digests and time-limited review grants. A single persistent disk suits this single-instance build. Changing the database path requires migrating saved data.
+React and TypeScript handle editing, comparison and PDF export. FastAPI checks the session and ownership for workspace operations. Neon PostgreSQL in production and SQLite in the demo store projects, version histories, keyed session digests and time-limited review grants. Vercel forwards API routes to Render. Optional file retention uses a private R2 bucket. Resend handles review invitations and notifications. [Hosting and migration guide](../docs/hosting.md).
 
-Fixture mode replays authored examples. Live analysis calls Gemini for extraction and verification, with optional fallback. Pydantic checks source references and the server computes readiness. Keyword rules also run in live mode. The freelancer reviews suggestions before saving, including price and time adjustments.
+Fixture mode replays authored examples. Live analysis calls Gemini for extraction and verification, with optional Groq fallback. Pydantic checks source references and the server computes readiness. Keyword rules also run in live mode. The freelancer reviews suggestions before saving, including price and time adjustments.
 
 See [external resources](resources.csv), [third-party notes](../THIRD_PARTY.md), [Python dependencies](../api/requirements.txt), [web lockfile](../web/package-lock.json) and [prompts](../prompts). No training dataset was collected. Codex assisted implementation, tests and documentation.
 

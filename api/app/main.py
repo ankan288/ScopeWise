@@ -265,17 +265,17 @@ def ready():
 def health():
     m = mode()
     has_gemini = bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
-    has_grok = bool(
+    has_fallback = bool(
         os.getenv("GROK_API_KEY")
         or os.getenv("XAI_API_KEY")
         or os.getenv("GROQ_API_KEY")
     )
-    live_ready = m != "live" or has_gemini or has_grok
+    live_ready = m != "live" or has_gemini or has_fallback
     return {
         "status": "ok",
         "mode": m,
         "live_ready": live_ready,
-        "fallback_configured": has_grok,
+        "fallback_configured": has_fallback,
         "invitations": bool(mail.invitation_origin()),
     }
 

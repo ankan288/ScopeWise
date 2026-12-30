@@ -102,9 +102,9 @@ def gemini_model():
 
 def grok_config():
     key = (
-        os.getenv("GROK_API_KEY")
+        os.getenv("GROQ_API_KEY")
+        or os.getenv("GROK_API_KEY")
         or os.getenv("XAI_API_KEY")
-        or os.getenv("GROQ_API_KEY")
     )
     if not key:
         return None
@@ -112,8 +112,8 @@ def grok_config():
         return (
             key,
             "https://api.groq.com/openai/v1/chat/completions",
-            os.getenv("GROK_MODEL")
-            or os.getenv("GROQ_MODEL")
+            os.getenv("GROQ_MODEL")
+            or (os.getenv("GROK_MODEL") if not os.getenv("GROQ_API_KEY") else None)
             or "openai/gpt-oss-120b",
         )
     return (
@@ -179,7 +179,6 @@ async def gemini(stage, data):
         system_instruction=PROMPTS[stage],
         response_mime_type="application/json",
         response_json_schema=SCHEMAS[stage],
-        thinking_config=types.ThinkingConfig(thinking_budget=0),
     )
     try:
         async with genai.Client(api_key=key, http_options=opts).aio as client:
@@ -415,69 +414,54 @@ def _heuristic_creep(req: ScopeCreepRequest) -> list[ScopeCreepItem]:
     return alerts
 
 
+SCHEMAS["scope"] = {
+    "type": "object",
+    "properties": {
+        "alerts": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "field": {"type": "string"},
+                    "severity": {"type": "string", "enum": ["low", "medium", "high"]},
+                    "summary": {"type": "string"},
+                    "impact": {"type": "string"},
+                    "quote": {"type": "string"},
+                },
+                "required": ["field", "severity", "summary", "impact", "quote"],
+            },
+        }
+    },
+    "required": ["alerts"],
+}
+PROMPTS["scope"] = (
+    "Compare the newest client message against the previously confirmed decisions. "
+    "Identify any scope creep: new features, extra pages, payment/commerce additions, "
+    "tighter deadlines, or budget reductions that contradict or expand confirmed scope. "
+    "Ignore declined additions and waived deadlines. Only cite exact verbatim substrings from the newest message. Return empty list if none."
+)
+
+
 async def detect_scope_creep(req: ScopeCreepRequest, live: bool) -> ScopeCreepResponse:
     alerts = _heuristic_creep(req)
     used_mode: str = "heuristic"
-    key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
-    if live and key:
-        try:
-            from google import genai
-            from google.genai import types
-
-            latest = req.messages[-1]
-            schema = {
-                "type": "object",
-                "properties": {
-                    "alerts": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "field": {"type": "string"},
-                                "severity": {"type": "string", "enum": ["low", "medium", "high"]},
-                                "summary": {"type": "string"},
-                                "impact": {"type": "string"},
-                                "quote": {"type": "string"},
-                            },
-                            "required": ["field", "severity", "summary", "impact", "quote"],
-                        },
-                    }
-                },
-                "required": ["alerts"],
-            }
-            prompt = (
-                "Compare the newest client message against the previously confirmed decisions. "
-                "Identify any scope creep: new features, extra pages, payment/commerce additions, "
-                "tighter deadlines, or budget reductions that contradict or expand confirmed scope. "
-                "Ignore declined additions and waived deadlines. Only cite exact verbatim substrings from the newest message. Return empty list if none."
-            )
-            payload = {
-                "confirmed": [
-                    {"field": d.field, "value": d.value}
-                    for d in req.current
-                    if d.status == "confirmed"
-                ],
-                "newest_message": latest.text,
-            }
-            opts = types.HttpOptions(
-                timeout=12000, retry_options=types.HttpRetryOptions(attempts=1)
-            )
-            config = types.GenerateContentConfig(
-                system_instruction=prompt,
-                response_mime_type="application/json",
-                response_json_schema=schema,
-            )
-            async with genai.Client(api_key=key, http_options=opts).aio as client:
-                res = await asyncio.wait_for(
-                    client.models.generate_content(
-                        model=gemini_model(),
-                        contents=json.dumps(payload, ensure_ascii=False),
-                        config=config,
-                    ),
-                    timeout=12,
-                )
-            if res.text:
-                parsed = json.loads(res.text)
+    latest = req.messages[-1]
+    payload = {
+        "confirmed": [
+            {"field": d.field, "value": d.value}
+            for d in req.current
+            if d.status == "confirmed"
+        ],
+        "newest_message": latest.text,
+    }
+    if live:
+        # Keep both attempts within the UI's 16-second scope-check timeout.
+        for generate in (gemini, grok):
+            try:
+                response = await asyncio.wait_for(generate("scope", payload), timeout=7)
+                parsed = json.loads(response)
+                if not isinstance(parsed.get("alerts"), list):
+                    continue
                 existing_fields = {a.field for a in alerts}
                 for item in parsed.get("alerts", []):
                     q = item.get("quote", "")
@@ -501,8 +485,10 @@ async def detect_scope_creep(req: ScopeCreepRequest, live: bool) -> ScopeCreepRe
                         )
                         existing_fields.add(f)
                 used_mode = "live"
-        except Exception:
-            pass
+                break
+            except (ProviderError, TimeoutError, ValueError, TypeError, AttributeError,
+                    httpx.TransportError, httpx2.TransportError):
+                continue
     return ScopeCreepResponse(
         request_id=req.request_id, alerts=alerts[:8], mode=used_mode
     )

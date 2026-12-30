@@ -23,3 +23,14 @@ Open a saved brief and expand **Private project files**. Attach an original up t
 Set RESEND_API_KEY, RESEND_FROM (a verified sender) and PUBLIC_APP_URL (the HTTPS Vercel origin) on Render. Resend takes precedence over optional SMTP. Reset codes, owner notifications and scheduled reminders use the same transport. The login recovery link stays hidden. The reminder scheduler is optional and runs separately.
 
 Save a client email, open Client portal and choose Email review link. Confirm the recipient before sending. The server uses the saved client address and a pending link for that owner. Acceptance means the email provider acknowledged the request. Verify actual delivery using a mailbox you control before inviting others.
+
+## Gemini and Groq
+
+Use APP_MODE=live, GEMINI_API_KEY and GROQ_API_KEY. Override GEMINI_MODEL and GROQ_MODEL with models available to your accounts. Gemini is primary. Groq can take over text extraction, verification, change analysis and reply drafting. Audio transcription requires Gemini and consent. The text provider may receive original messages and approved terms. Keep all provider secrets off the frontend.
+
+## Release verification
+
+1. Run the GitHub Actions verification workflow. It builds the SPA and Docker image, replaces the test container, exercises a PostgreSQL service and records a fixture walkthrough. For a local PostgreSQL run set TEST_DATABASE_URL to a disposable empty instance separate from DATABASE_URL. The integration tests create accounts and a test schema.
+2. Check /ready from the frontend domain, register two test users and verify isolation. Create and approve a brief in a second browser context. Verify a private attachment cannot be retrieved by the second user.
+3. Test a synthetic brief in live mode and verify the output, then use a staging environment with only the Groq key for the fallback check. Use a controlled test address to verify Resend delivery. Upload and remove a non-sensitive file and verify removal in the R2 dashboard.
+4. Switch production traffic only after the checks pass. Never reuse staging credentials for production. If the cutover fails, disable writes before restoring the previous configuration and reconciling any new records.

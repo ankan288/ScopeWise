@@ -17,19 +17,13 @@ db_dir = tempfile.TemporaryDirectory()
 proc = subprocess.Popen(
     [
         os.getenv("API_PYTHON", sys.executable),
-        "-m",
-        "uvicorn",
-        "app.main:app",
-        "--host",
-        "127.0.0.1",
-        "--port",
+        str(root / "tests/cloud_fixture.py"),
         str(port),
-        "--no-access-log",
     ],
     cwd=root / "api",
     env={
         **os.environ,
-        "DATABASE_URL": "", "REQUIRE_POSTGRES": "false", "SMTP_HOST": "",
+        "DATABASE_URL": os.getenv("TEST_DATABASE_URL", ""), "REQUIRE_POSTGRES": "false", "SMTP_HOST": "",
         "RESEND_API_KEY": "", "R2_BUCKET": "",
         "APP_MODE": "fixture",
         "SCOPEWISE_DB_PATH": str(Path(db_dir.name) / "browser.db"),
@@ -177,10 +171,26 @@ try:
             click("Save details")
             expect(dialog).to_have_count(0)
 
+            page.get_by_text("Private project files", exact=True).click()
+            attach = page.get_by_label("Attach private file")
+            expect(attach).to_be_enabled()
+            attach.set_input_files({"name": "original.txt", "mimeType": "text/plain", "buffer": b"Original"})
+            original = page.get_by_role("link", name="original.txt (1 KiB)")
+            with page.expect_download() as transfer:
+                original.click()
+            assert transfer.value.path().read_bytes() == b"Original"
+            page.once("dialog", lambda d: d.accept())
+            click("Remove")
+            expect(original).to_have_count(0)
+            print("Private upload, download and removal passed", flush=True)
             # Follow the dashboard link without launching an external email client.
             from urllib.parse import unquote
             click("Client portal")
             pending = page.get_by_label("Approval link").input_value()
+            page.once("dialog", lambda d: d.accept())
+            click("Email review link")
+            say("Invitation accepted by email provider.")
+            print("Client invitation with simulated Resend passed", flush=True)
             click("Close")
             click("Projects")
             reminder = page.get_by_role("link", name="Draft reminder")
