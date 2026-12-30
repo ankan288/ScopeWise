@@ -1,4 +1,4 @@
-const base = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+export const base = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 export class ApiError extends Error {
   constructor(
     message: string,

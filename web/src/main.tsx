@@ -1,3 +1,4 @@
+import Attachments from './Attachments'
 import Intake from './Intake'
 import Impact from './Impact'
 import { useState, useRef, useEffect } from 'react'
@@ -2068,6 +2069,7 @@ function App() {
                           </button>
                         )}
                           {view === 'brief' && (
+                            <>
                             <Impact
                               key={projectId + ':' + shown.version}
                               snapshot={shown}
@@ -2094,6 +2096,8 @@ function App() {
                                 })
                               }
                             />
+                            <Attachments key={projectId} projectId={projectId} />
+                            </>
                           )}
                         <div className="brief">
                           {formatBrief(shown, project, feedback?.version===shown.version)

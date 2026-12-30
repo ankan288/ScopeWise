@@ -147,6 +147,14 @@ def _sqlite() -> sqlite3.Connection:
                     WHERE expires_at IS NULL""")
     conn.execute("CREATE INDEX IF NOT EXISTS review_deadlines ON portals(status, expires_at)")
     conn.execute("UPDATE portals SET status='expired' WHERE status='pending' AND expires_at<=?", (_now(),))
+    conn.execute("""CREATE TABLE IF NOT EXISTS attachments (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    removed INTEGER NOT NULL DEFAULT 0
+)""")
     conn.commit()
     return conn
 
@@ -337,6 +345,7 @@ def delete_project(project_id: str, owner: str) -> bool:
         conn.execute("BEGIN IMMEDIATE")
         if not conn.execute("SELECT 1 FROM projects WHERE id=? AND owner_id=?", (project_id, owner)).fetchone():
             return False
+        conn.execute("UPDATE attachments SET removed=1 WHERE project_id=? AND owner_id=?", (project_id,owner))
         conn.execute("DELETE FROM portals WHERE project_id = ?", (project_id,))
         cur = conn.execute("DELETE FROM projects WHERE id = ? AND owner_id = ?", (project_id, owner))
         conn.commit()
