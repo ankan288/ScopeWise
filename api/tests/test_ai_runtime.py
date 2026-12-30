@@ -160,3 +160,36 @@ def test_gemini_sdk_retry_hint(monkeypatch):
     with pytest.raises(provider.ProviderError) as error:
         asyncio.run(provider.gemini("a", {}))
     assert error.value.status == 429 and error.value.delay == 23
+
+
+def test_repeated_verification_limits_preserve_extraction(monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    clock = [100.0]
+    fake_time = SimpleNamespace(monotonic=lambda: clock[0])
+    monkeypatch.setattr(provider, "time", fake_time)
+    monkeypatch.setattr(runtime, "time", fake_time)
+    pauses, stages = [], []
+
+    async def sleep(delay):
+        pauses.append(delay)
+        clock[0] += delay
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+
+    async def send(stage, payload):
+        stages.append(stage)
+        if stage == "a":
+            return json.dumps({"candidates": [dict(field="scope", claim="client",
+                               evidence=[dict(source="m0", quote="client")])]})
+        if len(stages) < 4:
+            raise provider.ProviderError(retry=True, status=429,
+                                         delay=10 if len(stages) == 2 else 1)
+        return json.dumps({"verdicts": [dict(field="scope", verdict="supported",
+                                              reason="Confirmed in source.")]})
+
+    result = asyncio.run(provider.analyze_live(request("x"), send))
+    assert result.changes and stages == ["a", "b", "b", "b"]
+    assert 10 < pauses[0] < 11 and 1 < pauses[1] < 2
+    assert sum(pauses) < provider.ANALYSIS_SECONDS
