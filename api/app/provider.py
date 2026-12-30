@@ -9,6 +9,7 @@ import httpx
 import httpx2
 
 from .intake_guard import mask, allowed
+from .review import reconcile
 from .contracts import (
     ROOT,
     CATALOG,
@@ -278,7 +279,7 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
         else:
             valid[c.field] = c
     if not valid:
-        return output
+        return reconcile(output, source, latest, previous)
 
     second = {**data, "candidates": [x.model_dump() for x in valid.values()]}
     verdicts = Verification.model_validate_json(await run("b", second)).verdicts
@@ -318,7 +319,7 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
                 question=v.question if v.question and state != "pending_review" else None,
             )
         )
-    return output
+    return reconcile(output, source, latest, previous)
 
 
 _CREEP_RULES = [

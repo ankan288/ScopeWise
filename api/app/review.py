@@ -1,0 +1,127 @@
+"""Reconcile model suggestions with explicit client wording. Never write decisions."""
+import re
+
+from .contracts import Change, Evidence
+
+VAGUE = r"\b(?:as (?:soon|fast) as possible|asap|urgent(?:ly)?|taratari|tara tari|joto taratari sombhob)\b|তাড়াতাড়ি|তাড়াতাড়ি|দ্রুত|যত তাড়াতাড়ি সম্ভব"
+COUNT = r"(?<!\w)(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|panch|pach|পাঁচ|চার|তিন)(?:\s*(?:টি|টা|ta|ti))?[\s-]*(?:pages?\b|পেজ|পৃষ্ঠা)"
+ORDER = r"(?:online\s+)?(?:order(?:ing|s)?\b|অর্ডার)"
+PAY = r"(?:online\s+)?(?:payment[s]?\b|pay online|পেমেন্ট)"
+NEG = r"(?:no (?:need (?:for |to )?)?|(?:do not|don't|don’t) (?:need|want|allow|support) |without )"
+END = r"\s+(?:(?:is |are )?(?:not (?:needed|required|necessary))|lagbe na|chai na|dorkar nei|লাগবে না|চাই না|প্রয়োজন নেই|দরকার নেই)"
+NO_ORDER = rf"{NEG}{ORDER}|{ORDER}{END}"
+NO_PAY = rf"{NEG}{PAY}|{PAY}{END}|{NEG}{ORDER}\s+(?:or|and)\s+{PAY}"
+YES_ORDER = r"(?:can|should|must|allow|enable|able to|want to|need to)\s+(?:(?:be able to|customers to|users to)\s+)?order\b|(?:need|enable|allow) online ordering|order (?:and pay )?online\b|order korte parbe|অর্ডার করতে পারবে"
+YES_PAY = r"pay online|payments? (?:are |is )?required|পেমেন্ট করতে পারবে"
+FEATURE = r"appointment (?:enquiry |inquiry |booking |request )?form|অ্যাপয়েন্টমেন্ট ফর্ম|(?:menu|মেনু|ঠিকানা|address|contact (?:number|no\.?)|phone number|ফোন নম্বর|যোগাযোগ নম্বর|ফোন নাম্বার)"
+REFERENCE = r"(?:like|similar to|reference(?: is)?|inspired by|মতো|moto)\s*[:\-]?\s*(?:Amazon|Flipkart|Daraz|অ্যামাজন)|(?:Amazon|Flipkart|Daraz|অ্যামাজন)(?: as (?:a |the )?(?:design )?reference| is (?:a |the )?reference)|(?:Amazon|Flipkart|Daraz|অ্যামাজন)(?:['’]s| er|এর| এর|-এর)?\s*(?:style|design|reference|moto|মতো)"
+TECH = r"\b(?:null|claim|catalog(?:ue)?|schema|verdict|json|unsupported|field|candidate|pass [ab])\b"
+TOPICS = {
+    "commerce": r"order|pay|checkout|cart|deposit|অর্ডার|পেমেন্ট|টাকা দে",
+    "deadline": VAGUE + r"|date|launch|deadline|week|month|day|quick|soon|deliver|সময়|তারিখ|দিন|সপ্তাহ|মাস|shomoy|din|\d",
+    "budget": r"budget|cost|price|quote|taka|rupee|inr|বাজেট|টাকা|দাম|[₹$৳]|\d",
+    "pages": r"page|home|about|contact|পেজ|পৃষ্ঠা|হোম|যোগাযোগ",
+    "style": REFERENCE + r"|look|style|design|reference|colour|color|brand|theme|ডিজাইন|রং",
+    "content": r"supply|provide|content|text|photos?|images?|copy|দেব|দিব|ছবি|কনটেন্ট|debo|dibo",
+    "acceptance": r"accept|must|check|test|should|works?|mobile|approve|পারবে|হবে|চাই|hobe",
+}
+
+
+def find(pattern, text):
+    return re.search(pattern, text, re.I)
+
+
+def reconcile(output, source, latest, previous):
+    text = source[latest]
+    rows = {c.field: c for c in output.changes}
+    corrections = set()
+
+    def suggest(field, quotes, reason, question=None, value=None, dispute=False):
+        old = previous.get(field)
+        evidence = [Evidence(source=latest, quote=q) for q in dict.fromkeys(quotes)]
+        if old and old.status == "confirmed":
+            if old.value == value:
+                return
+            dispute = True
+            question = "Does this replace the earlier agreement?"
+        elif old and old.status == "disputed" and not value:
+            dispute = True
+        status = "disputed" if dispute else "pending_review" if value else "unclear"
+        rows[field] = Change(field=field, evidence=evidence, reason=reason, question=question,
+                             value=None if dispute else value, status=status)
+        corrections.add(field)
+
+    vague = find(VAGUE, text)
+    if vague and not find(r"\b(?:19|20)\d\d\b|[০-৯]{4}|no fixed deadline|within \d+ days", text):
+        suggest("deadline", [vague[0]], "The client described urgency without a date.",
+                "What exact launch date, including the year, should we plan for?")
+    budget = find(r"budget beshi nei|বাজেট বেশি নেই|(?:small|low|limited) budget", text)
+    if budget and not find(r"[₹৳$]\s*\d|\d+\s*(?:taka|টাকা|inr)", text):
+        suggest("budget", [budget[0]], "The client described a limit without giving an amount.",
+                "What amount and currency should we stay within?")
+
+    count = find(COUNT, text)
+    count_only = count and not find(r"\b(?:home|about|services|gallery|contact|pricing)\b|হোম|যোগাযোগ", text)
+    if count_only and not find(r"[:–]|(?:include|namely|such as|are) ", text[count.end():count.end()+22]):
+        suggest("pages", [count[0]], "The page count is known. The names are still open.",
+                f"You requested {count[0]}. What are their names?")
+
+    no_order, no_pay = find(NO_ORDER, text), find(NO_PAY, text)
+    rest = re.sub(rf"{NO_PAY}|{NO_ORDER}", " ", text, flags=re.I)
+    yes_order, yes_pay = find(YES_ORDER, rest), find(YES_PAY, rest)
+    conflict = (no_order and yes_order) or (no_pay and yes_pay)
+    if conflict:
+        negative = no_order if no_order and yes_order else no_pay
+        suggest("commerce", [negative[0], conflict[0]], "The client gave opposite instructions.",
+                "Which should the site allow, online orders, online payments, both or neither?", dispute=True)
+    elif no_order and no_pay:
+        suggest("commerce", [no_order[0], no_pay[0]], "The client excluded both services.",
+                value="No online orders or payments.")
+    elif no_pay and yes_order:
+        suggest("commerce", [no_pay[0], yes_order[0]], "The client allows orders but excludes payments.",
+                value="Allow orders without online payment.")
+    elif no_pay:
+        suggest("commerce", [no_pay[0]], "The client excluded online payments.",
+                "No online payments. Should visitors still be able to place orders?")
+    elif no_order and yes_pay:
+        suggest("commerce", [no_order[0], yes_pay[0]], "The client allows payments but excludes orders.",
+                value="Allow online payments without ordering.")
+    elif no_order:
+        suggest("commerce", [no_order[0]], "The client excluded online ordering.",
+                "No online orders. Should the site accept separate online payments?")
+
+    ref = find(REFERENCE, text)
+    if ref and not find(r"(?:not |unlike |avoid |don't |do not ).{0,15}$", text[:ref.start()]):
+        suggest("style", [ref[0]], "A reference does not specify which features to copy.",
+                f'Which parts of “{ref[0]}” should guide the design?')
+
+    # Preserve exact feature clauses, including exclusions, in the proposed scope.
+    clauses = [s.strip() for s in re.split(r"[.!?।\n]+", text) if s.strip()]
+    details = [s for s in clauses if find(FEATURE, s) and
+               (find(r"appointment|ফর্ম", s) or len(re.findall(FEATURE, text, re.I)) >= 2)]
+    if details and previous.get("scope") is None:
+        existing = rows.get("scope")
+        parts = list(dict.fromkeys([s for s in clauses if find(r"website|ওয়েবসাইট|ওয়েবসাইট", s)] + details))
+        if existing and existing.value and existing.value.casefold() not in ". ".join(parts).casefold():
+            parts = list(dict.fromkeys([e.quote for e in existing.evidence] + parts))
+        value = ". ".join(parts)
+        if not find(r" {3,}", value) and len(value) <= 400 and len(parts) <= 4 and (not existing or existing.status == "pending_review"):
+            suggest("scope", parts, "Check the requested features against the original message.", value=value)
+
+    for key, row in list(rows.items()):
+        if key not in corrections and key in TOPICS and not previous:
+            quoted = " ".join(e.quote for e in row.evidence)
+            if row.status == "unclear" and not find(TOPICS[key], quoted) and not find(TOPICS[key], text):
+                del rows[key]
+                continue
+        if find(TECH, row.reason):
+            row.reason = {
+                "pending_review": "Check this proposal against the client's words before confirming.",
+                "disputed": "These instructions disagree. Ask the client which one applies.",
+                "unclear": "The client mentioned this but more detail is needed.",
+            }[row.status]
+        if row.question and find(TECH, row.question):
+            row.question = None
+    output.changes = list(rows.values())
+    output.warnings = [w for w in output.warnings if w.field not in corrections]
+    return output
