@@ -282,3 +282,71 @@ def test_sdk_transport(monkeypatch):
     r = client.post("/v1/analyze", json=fixture(1, "analyze"))
     assert r.status_code == 200, (r.text, len(sent))
     assert len(sent) == 2 and r.json()["warnings"][0]["code"] == "unsupported"
+
+
+@pytest.mark.parametrize("slow_stage", ["a", "b"])
+def test_slow_primary_switches_to_backup(monkeypatch, slow_stage):
+    calls = []
+
+    async def primary(stage, data):
+        calls.append(("primary", stage))
+        if stage == slow_stage:
+            await asyncio.Event().wait()
+        return json.dumps(response_a())
+
+    async def backup(stage, data):
+        calls.append(("backup", stage))
+        return json.dumps(response_a() if stage == "a" else response_b())
+
+    monkeypatch.setenv("APP_MODE", "live")
+    monkeypatch.setattr(provider, "PRIMARY_SECONDS", 0.01)
+    monkeypatch.setattr(provider, "grok_config", lambda: True)
+    monkeypatch.setattr(provider, "gemini", primary)
+    monkeypatch.setattr(provider, "grok", backup)
+    result = client.post("/v1/analyze", json=fixture(1, "analyze"))
+    assert result.status_code == 200 and result.json()["changes"]
+    assert calls == [
+        ("primary", "a"),
+        ("backup", "a") if slow_stage == "a" else ("primary", "b"),
+        ("backup", "b"),
+    ]
+
+
+def test_analysis_deadline_cancels_stalled_backup(monkeypatch):
+    stopped = []
+
+    async def stall(stage, data):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.append(stage)
+
+    monkeypatch.setenv("APP_MODE", "live")
+    monkeypatch.setattr(provider, "grok_config", lambda: True)
+    monkeypatch.setattr(provider, "gemini", stall)
+    monkeypatch.setattr(provider, "grok", stall)
+    monkeypatch.setattr(provider, "PRIMARY_SECONDS", 0.01)
+    monkeypatch.setattr(main, "ANALYSIS_SECONDS", 0.1)
+    result = client.post("/v1/analyze", json=fixture(1, "analyze"))
+    assert stopped == ["a", "a"]
+    assert result.status_code == 503 and "changes" not in result.json()
+    assert "draft is unchanged" in result.text
+
+
+def test_slow_impact_uses_fallback(monkeypatch):
+    async def stall(stage, data):
+        await asyncio.Event().wait()
+
+    async def backup(stage, data):
+        assert stage == "impact" and data["total"] == 3500
+        return json.dumps(dict(risks=["Delivery"], suggested_hours=8, reply="Review terms"))
+
+    monkeypatch.setenv("APP_MODE", "live")
+    monkeypatch.setattr(provider, "gemini", stall)
+    monkeypatch.setattr(provider, "grok", backup)
+    monkeypatch.setattr(main, "IMPACT_PROVIDER_SECONDS", 0.01)
+    result = client.post("/v1/impact", json=dict(
+        change="Add checkout", currency="INR", base=2000, rate=300,
+        hours=5, days=1, brief="Landing page", tone="Firm", language="Hindi",
+    ))
+    assert result.status_code == 200 and result.json()["suggested_hours"] == 8

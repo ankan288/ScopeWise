@@ -310,6 +310,9 @@ def import_message(data: intake.Upload, request: Request):
     return {"text": draft[:20000], "truncated": len(draft) > 20000}
 
 
+IMPACT_PROVIDER_SECONDS = 9
+
+
 @app.post("/v1/impact")
 async def impact(data: Advice, request: Request):
     from .provider import gemini, grok
@@ -321,7 +324,10 @@ async def impact(data: Advice, request: Request):
             try:
                 payload = dict(data.model_dump(), extra=data.rate * data.hours,
                                total=data.base + data.rate * data.hours)
-                return Suggestion.model_validate_json(await generate("impact", payload))
+                raw = await asyncio.wait_for(
+                    generate("impact", payload), timeout=IMPACT_PROVIDER_SECONDS
+                )
+                return Suggestion.model_validate_json(raw)
             except (ValueError, ProviderError, TimeoutError, httpx.TransportError, httpx2.TransportError):
                 continue
     return error(503, "unavailable", "AI unavailable. Use the editable estimate and reply.")
@@ -466,6 +472,9 @@ def portal_respond(token: str, data: PortalRespond, tasks: BackgroundTasks):
     return portal
 
 
+ANALYSIS_SECONDS = 22
+
+
 @app.post("/v1/analyze", response_model=Analysis)
 async def analyze(data: Analyze, request: Request):
     denied = security.check_rbac(request, "analyze")
@@ -478,7 +487,7 @@ async def analyze(data: Analyze, request: Request):
             )
         if mode() == "fixture":
             return fixture(data)
-        return await asyncio.wait_for(analyze_live(data), timeout=50)
+        return await asyncio.wait_for(analyze_live(data), timeout=ANALYSIS_SECONDS)
     except ProviderError as exc:
         return error(503, "analysis_unavailable", exc.message, exc.retry)
     except (TimeoutError, asyncio.TimeoutError):

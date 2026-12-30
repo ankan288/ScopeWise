@@ -202,6 +202,12 @@ def unique(rows):
         raise ProviderError()
 
 
+# Leave time for verification and the HTTP response after a slow first pass.
+PRIMARY_SECONDS = 5
+BACKUP_SECONDS = 7
+SOLO_SECONDS = 9
+
+
 async def analyze_live(req: Analyze, send=None, fallback=None):
     call = send or gemini
     backup = fallback or (grok if (send is None and grok_config()) else None)
@@ -212,7 +218,10 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
         nonlocal budget, call, using_backup
         while True:
             try:
-                return await asyncio.wait_for(call(stage, payload), timeout=20)
+                limit = SOLO_SECONDS
+                if backup:
+                    limit = BACKUP_SECONDS if using_backup else PRIMARY_SECONDS
+                return await asyncio.wait_for(call(stage, payload), timeout=limit)
             except (
                 TimeoutError,
                 asyncio.TimeoutError,
