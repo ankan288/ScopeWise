@@ -10,7 +10,7 @@ import {
   Mail,
   User,
 } from 'lucide-react'
-import { ApiError, request, setAuthToken } from './api'
+import { ApiError, request } from './api'
 
 export type AuthUser = {
   id: string
@@ -63,7 +63,6 @@ export function LoginPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
         email: cleanEmail,
         password,
       })
-      setAuthToken(data.token)
       onSuccess(data.user)
     } catch (err) {
       setError(
@@ -350,7 +349,6 @@ export function RegisterPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
           password,
         },
       )
-      setAuthToken(data.token)
       onSuccess(data.user)
     } catch (err) {
       setError(

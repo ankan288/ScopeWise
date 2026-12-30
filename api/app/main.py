@@ -172,23 +172,11 @@ async def invalid(request, exc):
 SESSION_COOKIE = "scopewise_session"
 
 
-def _extract_token(request: Request) -> str | None:
-    auth = request.headers.get("Authorization", "")
-    if auth.lower().startswith("bearer "):
-        token = auth[7:].strip()
-        if token:
-            return token
-    return request.cookies.get(SESSION_COOKIE)
-
-
 def _auth_json_response(
     auth_data: dict, request: Request, status_code: int = 200
 ) -> JSONResponse:
     res = JSONResponse(auth_data, status_code=status_code)
-    signed = security.sign_session(
-        auth_data["user"]["id"], auth_data["user"]["email"], auth_data["user"]["role"]
-    )
-    res.set_cookie(value=signed, **security.cookie_options(request))
+    res.set_cookie(value=auth_data["token"], **security.cookie_options(request))
     return res
 
 
@@ -208,16 +196,7 @@ def auth_login(data: LoginRequest, request: Request):
 
 @app.get("/v1/auth/me")
 def auth_me(request: Request):
-    token = _extract_token(request)
-    session = security.verify_session(token)
-    if session:
-        return {
-            "user": {
-                "id": session["uid"],
-                "email": session["email"],
-                "role": session["role"],
-            }
-        }
+    token = security.token_for(request)
     user = storage.get_session_user(token or "")
     if not user:
         return error(401, "unauthorized", "Please log in to continue.")
@@ -226,7 +205,7 @@ def auth_me(request: Request):
 
 @app.post("/v1/auth/logout")
 def auth_logout(request: Request):
-    token = _extract_token(request)
+    token = security.token_for(request)
     if token:
         storage.delete_session(token)
     res = JSONResponse({"ok": True})
@@ -297,7 +276,7 @@ def projects_list(request: Request):
     denied = security.check_rbac(request, "read")
     if denied:
         return error(*denied)
-    return storage.list_projects()
+    return storage.list_projects(request.state.uid)
 
 
 @app.post("/v1/projects")
@@ -308,6 +287,7 @@ def projects_save(data: ProjectSave, request: Request):
     latest = data.history[-1]
     score_info = readiness_score(latest.decisions)
     return storage.save_project(
+        owner=request.state.uid,
         project_id=data.id,
         title=data.title,
         client_name=data.client_name,
@@ -324,7 +304,7 @@ def projects_get(project_id: str, request: Request):
     denied = security.check_rbac(request, "read")
     if denied:
         return error(*denied)
-    proj = storage.get_project(project_id)
+    proj = storage.get_project(project_id, request.state.uid)
     if not proj:
         return error(404, "not_found", "Project not found.")
     return proj
@@ -335,7 +315,7 @@ def projects_delete(project_id: str, request: Request):
     denied = security.check_rbac(request, "delete")
     if denied:
         return error(*denied)
-    if not storage.delete_project(project_id):
+    if not storage.delete_project(project_id, request.state.uid):
         return error(404, "not_found", "Project not found.")
     return {"deleted": True}
 
@@ -345,7 +325,7 @@ def portal_create(project_id: str, data: PortalCreate, request: Request):
     denied = security.check_rbac(request, "portal")
     if denied:
         return error(*denied)
-    portal = storage.create_portal(project_id, data.version)
+    portal = storage.create_portal(project_id, data.version, request.state.uid)
     if not portal:
         return error(404, "not_found", "Project or version not found.")
     return portal

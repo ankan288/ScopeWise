@@ -10,7 +10,12 @@ client = TestClient(main.app)
 
 
 @pytest.fixture(autouse=True)
-def config(monkeypatch):
+def config(monkeypatch, tmp_path):
+    main.rate_buckets.clear()
+    client.cookies.clear()
+    monkeypatch.setenv("SCOPEWISE_DB_PATH", str(tmp_path / "owner.db"))
+    assert client.post("/v1/auth/register", json=dict(full_name="Demo Tester", email="test@example.com", password="Testing123")).status_code == 201
+    monkeypatch.setenv("REQUIRE_AUTH", "false")
     monkeypatch.setenv("APP_MODE", "fixture")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)

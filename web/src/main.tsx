@@ -79,7 +79,7 @@ import {
   type PortalData,
 } from './domain'
 import { exportBriefPdf } from './pdf'
-import { ApiError, clearAuthToken, getAuthToken, request } from './api'
+import { ApiError, request } from './api'
 import '@fontsource-variable/dm-sans/index.css'
 import '@fontsource-variable/manrope/index.css'
 import './style.css'
@@ -124,7 +124,7 @@ const goTop = () => window.scrollTo(0, 0)
 function App() {
   const [authUser, setAuthUser] = useState<AuthUser | null>(null)
   const [authChecking, setAuthChecking] = useState<boolean>(
-    () => !!getAuthToken(),
+    true,
   )
   const [publicPage, setPublicPage] = useState<'landing' | 'login' | 'register'>(
     'landing',
@@ -220,7 +220,7 @@ function App() {
         if (!ctrl.signal.aborted && res?.user) setAuthUser(res.user)
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) clearAuthToken()
+        if (!ctrl.signal.aborted) setAuthUser(null)
       })
       .finally(() => {
         if (!ctrl.signal.aborted) setAuthChecking(false)
@@ -739,7 +739,10 @@ function App() {
     } catch {
       // Clear local session even if the server is unreachable.
     }
-    clearAuthToken()
+    setProjects([])
+    setPendingApprovals([])
+    setDashFilters([])
+    setDashQuery('')
     reset()
     setAuthUser(null)
     setPublicPage('landing')

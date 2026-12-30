@@ -62,6 +62,9 @@ def _connect() -> sqlite3.Connection:
         """
     )
     cols = {r[1] for r in conn.execute("PRAGMA table_info(projects)").fetchall()}
+    if "owner_id" not in cols:
+        conn.execute("ALTER TABLE projects ADD COLUMN owner_id TEXT")
+        conn.execute("CREATE INDEX IF NOT EXISTS project_owners ON projects(owner_id)")
     if "client_name" not in cols:
         conn.execute(
             "ALTER TABLE projects ADD COLUMN client_name TEXT NOT NULL DEFAULT ''"
@@ -128,16 +131,16 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def list_projects() -> dict:
+def list_projects(owner: str) -> dict:
     with _connect() as conn:
         rows = conn.execute(
             """
             SELECT p.id, p.title, p.client_name, p.client_email, p.score, p.ready,
                    p.version, p.approved_version, p.updated_at,
                    (SELECT COUNT(*) FROM portals pt WHERE pt.project_id = p.id AND pt.version = p.version AND pt.status = 'pending') AS pending_approvals
-            FROM projects p
+            FROM projects p WHERE p.owner_id=?
             ORDER BY p.updated_at DESC
-            """
+            """, (owner,)
         ).fetchall()
         pending = conn.execute(
             """
@@ -145,9 +148,9 @@ def list_projects() -> dict:
                    p.title AS project_title, p.client_name, p.client_email
             FROM portals pt
             JOIN projects p ON p.id = pt.project_id
-            WHERE pt.status = 'pending' AND pt.version = p.version
+            WHERE pt.status = 'pending' AND pt.version = p.version AND p.owner_id=?
             ORDER BY pt.created_at DESC
-            """
+            """, (owner,)
         ).fetchall()
     return {
         "projects": [
@@ -169,12 +172,12 @@ def list_projects() -> dict:
     }
 
 
-def get_project(project_id: str) -> dict | None:
+def get_project(project_id: str, owner: str | None = None) -> dict | None:
     with _connect() as conn:
         row = conn.execute(
             "SELECT * FROM projects WHERE id = ?", (project_id,)
         ).fetchone()
-        if not row:
+        if not row or (owner is not None and row["owner_id"] != owner):
             return None
         portals = conn.execute(
             """
@@ -202,6 +205,7 @@ def get_project(project_id: str) -> dict | None:
 
 
 def save_project(
+    owner: str,
     project_id: str,
     title: str,
     history: list[dict],
@@ -215,8 +219,10 @@ def save_project(
         # Serialize with portal submissions, including a response from another browser.
         conn.execute("BEGIN IMMEDIATE")
         old = conn.execute(
-            "SELECT data_json FROM projects WHERE id=?", (project_id,)
+            "SELECT data_json, owner_id FROM projects WHERE id=?", (project_id,)
         ).fetchone()
+        if old and old["owner_id"] != owner:
+            raise Conflict("Choose another project ID.")
         saved = json.loads(old["data_json"])["history"] if old else []
         stale = "A saved version has changed. Reopen the project before saving."
         if len(saved) > len(history):
@@ -251,8 +257,8 @@ def save_project(
         payload = json.dumps({"history": history}, ensure_ascii=False)
         conn.execute(
             """
-            INSERT INTO projects (id, title, client_name, client_email, data_json, score, ready, version, approved_version, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO projects (owner_id, id, title, client_name, client_email, data_json, score, ready, version, approved_version, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 client_name = excluded.client_name,
@@ -265,7 +271,7 @@ def save_project(
                 updated_at = excluded.updated_at
             """,
             (
-                project_id,
+                owner, project_id,
                 title,
                 client_name.strip(),
                 client_email.strip(),
@@ -292,21 +298,24 @@ def save_project(
     }
 
 
-def delete_project(project_id: str) -> bool:
+def delete_project(project_id: str, owner: str) -> bool:
     with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if not conn.execute("SELECT 1 FROM projects WHERE id=? AND owner_id=?", (project_id, owner)).fetchone():
+            return False
         conn.execute("DELETE FROM portals WHERE project_id = ?", (project_id,))
         cur = conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
         conn.commit()
         return cur.rowcount > 0
 
 
-def create_portal(project_id: str, version: int) -> dict | None:
+def create_portal(project_id: str, version: int, owner: str) -> dict | None:
     with _connect() as conn:
         conn.execute("BEGIN IMMEDIATE")
         project = conn.execute(
             "SELECT * FROM projects WHERE id=?", (project_id,)
         ).fetchone()
-        if project is None:
+        if project is None or project["owner_id"] != owner:
             return None
         latest = Snapshot.model_validate(
             json.loads(project["data_json"])["history"][-1]

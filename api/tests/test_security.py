@@ -178,3 +178,20 @@ def test_api_keys_never_leak_in_health(monkeypatch):
     assert "xai-super-secret-key" not in res.text
     assert res.json()["live_ready"] is True
     assert res.json()["fallback_configured"] is True
+
+
+def test_separate_workspaces_and_live_role_changes(monkeypatch):
+    monkeypatch.delenv("REQUIRE_AUTH")
+    a,b = TestClient(main.app),TestClient(main.app)
+    assert a.get('/v1/projects').status_code==401
+    for c,name in [(a,"alpha"),(b,"beta")]:
+        assert c.post('/v1/auth/register',json=dict(full_name=name,email=name+'@example.com',password='TestUser123')).status_code==201
+    project=dict(id='bakery',title='Bakery',history=[_snap3()])
+    assert a.post('/v1/projects',json=project).is_success
+    assert not b.get('/v1/projects').json()['projects']
+    assert b.get('/v1/projects/bakery').status_code==404
+    assert b.post('/v1/projects',json=project).status_code==409
+    assert b.post('/v1/projects/bakery/portal',json={'version':3}).status_code==404
+    assert a.post('/v1/auth/role',json=dict(email='beta@example.com',role='viewer')).is_success
+    assert b.get('/v1/auth/me').json()['user']['role']=='viewer'
+    assert b.post('/v1/projects',json=dict(project,id='second')).status_code==403

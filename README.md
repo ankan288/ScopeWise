@@ -2,12 +2,14 @@
 
 ScopeWise helps a freelancer turn a fictional website request into a versioned brief. Review evidence, resolve questions, export a PDF and collect a response for a specific version. The launcher and some configuration names retain the original BriefReady name.
 
-**Use fictional data on a trusted demo server.** The owner dashboard and project API have no login or per-user permissions. Anyone with access to the server can read, modify or delete projects and see pending links. Protect the owner routes and model usage before allowing untrusted visitors. A typed reviewer name does not verify identity.
+Sign in to access your own projects. The first account administers roles. Provision it privately before opening registration. New editors can create and edit their own projects. Only the owner role can delete. Accounts never share a project list. Reviewers use a version-specific link. A typed name is not identity verification.
+
+Use the same origin for the app and API. Authentication defaults to required and is mandatory in live mode. Only use REQUIRE_AUTH=false in an isolated local demo. Sessions are checked against SQLite on every request. Use HTTPS and COOKIE_SECURE=true in production. The Render blueprint uses a persistent disk at /var/data and one Docker instance. Check hosting costs before deploying.
 
 ## Start on Windows
 
 1. Extract the complete ZIP into a writable folder. Use Python 3.12 with pip.
-2. Double-click **Start_BriefReady.bat**. The launcher creates a project-local virtual environment and installs the pinned dependencies on first run. Initial setup needs internet. No Node.js installation or Gemini key is needed for the bundled demo.
+2. Double-click **Start_BriefReady.bat**. The launcher creates a project-local virtual environment and installs the pinned dependencies on first run. Initial setup needs internet. A source checkout needs Node.js 24 to build the UI. A packaged demo containing web/dist only needs Python.
 3. The browser should open automatically. If it does not, open the local address printed in the terminal. Keep that window open. Press Ctrl+C to stop the service.
 
 On Linux or macOS, run `python3.12 start.py` from the extracted folder. If you prefer a manual start, use the instructions below. Do not open web/dist/index.html directly. FastAPI serves both the compiled UI and the API. It tries port 8000 by default. The local launcher picks an available port if that one is occupied.
@@ -15,6 +17,10 @@ On Linux or macOS, run `python3.12 start.py` from the extracted folder. If you p
 **Data handling** — Drafts stay in the current tab. Saved versions, client details, comments and approval links persist in SQLite at `api/scopewise.db` on a fresh installation. Use `SCOPEWISE_DB_PATH` to select a database. Use **Projects → Open** after a refresh. Reset clears the workspace. Deleting a project removes its history and links from the database. Keep the database outside the web root and source control.
 
 ### Upgrading an existing installation
+
+Back up the database before the first start. Older projects lack reliable ownership records. After verifying each assignment offline, run `python assign_owner.py PROJECT_ID ACCOUNT_EMAIL` from api/ with the same database configuration. The tool only assigns unclaimed projects. Existing user passwords remain valid.
+
+
 
 ScopeWise uses the first configured path from `SCOPEWISE_DB_PATH` and the older `BRIEFREADY_DB_PATH`. Without either setting, it keeps using `api/briefready.db` if that file exists and `api/scopewise.db` does not. It never renames or combines databases.
 
@@ -72,7 +78,7 @@ python -m pytest -q
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-The prebuilt app is served at [localhost](http://127.0.0.1:8000). Interactive [API docs](http://127.0.0.1:8000/docs) are available. For live reload of the frontend, use another terminal with Node.js 24 from the project root.
+Build the frontend with `cd web && npm ci && npm run build` before starting the API from source. The app is served at [localhost](http://127.0.0.1:8000). Interactive [API docs](http://127.0.0.1:8000/docs) are available. For live reload of the frontend, use another terminal with Node.js 24 from the project root.
 
 ```sh
 cd web
@@ -107,7 +113,7 @@ docker build -t briefready:0.1.0 .
 docker run --rm -v scopewise-data:/data -p 127.0.0.1:8000:8000 briefready:0.1.0
 ```
 
-Pass `--env-file api/.env` before the image name to choose a mode. The container uses one service with the UI bundled. The Docker image writes to /data. The Render example uses a temporary database under /tmp. For durable links use an attached writable volume and set SCOPEWISE_DB_PATH to a file on it. Use one API instance with SQLite. The tested path is the local Python service. Before allowing public live access, add authentication, enforce per-user quotas and configure billing limits. The built-in live analysis throttle is per process.
+Pass `--env-file api/.env` before the image name to choose a mode. The container uses one service with the UI bundled. The Docker image writes to /data. The Render blueprint requires persistent storage. For durable links use an attached writable volume and set SCOPEWISE_DB_PATH to a file on it. Use one API instance with SQLite. The tested path is the local Python service. Set billing limits before public live access. The built-in live analysis throttle is per process.
 
 ## Project map
 
@@ -115,7 +121,7 @@ Pass `--env-file api/.env` before the image name to choose a mode. The container
 |---|---|
 | [api/app](api/app) | Strict Pydantic models, SQLite project storage, client portal, provider and readiness rules |
 | [web/src](web/src) | React workspace, editor, version handling, copy and manual recovery |
-| [web/dist](web/dist) | Compiled frontend served directly by FastAPI |
+| [web/dist](web/dist) | Generated frontend served by FastAPI, excluded from Git |
 | [contracts](contracts), [prompts](prompts), [fixtures](fixtures) | Design contract, live system instructions and five fictional revisions |
 | [Release checks](evidence/TESTS.md) | Results, limitations and browser screenshots |
 | [Build guide](BriefReady_Build_Guide.pdf) | Original planning document. The live source and this README describe the implemented release. |
