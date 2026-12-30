@@ -1,7 +1,7 @@
 import Attachments from './Attachments'
 import Intake from './Intake'
 import Impact from './Impact'
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MotionConfig } from 'motion/react'
 import {
@@ -54,7 +54,8 @@ import {
   SourceLink,
 } from './components'
 import { LandingPage } from './LandingPage'
-import { PUBLIC_PATHS, publicPageFromPath, type PublicPage } from './publicRoutes'
+import Preloader from '@/components/ui/preloader'
+import { PUBLIC_PATHS, publicPageFromPath, shouldPlayLandingPreloader, type PublicPage } from './publicRoutes'
 import { LoginPage, RegisterPage, type AuthUser } from './AuthPages'
 import {
   blank,
@@ -136,6 +137,12 @@ function App() {
   const [publicPage, setPublicPage] = useState<PublicPage>(() =>
     publicPageFromPath(window.location.pathname),
   )
+  // This latch belongs to the app, not LandingPage: navigation may reuse or
+  // remount the landing component, but it must never replay the greeting.
+  const [showPreloader, setShowPreloader] = useState(() =>
+    shouldPlayLandingPreloader(window.location.pathname, window.location.search),
+  )
+  const completePreloader = useCallback(() => setShowPreloader(false), [])
   const [invitations,setInvitations] = useState(false)
   const [inviteStatus,setInviteStatus] = useState('')
   const [mode, setMode] = useState<Mode>('loading')
@@ -210,6 +217,7 @@ function App() {
   }
 
   function navigatePublic(page: PublicPage, replace = false) {
+    setShowPreloader(false)
     const path = PUBLIC_PATHS[page]
     if (window.location.pathname !== path || window.location.search || window.location.hash) {
       if (replace) window.history.replaceState(null, '', path)
@@ -221,6 +229,7 @@ function App() {
 
   useEffect(() => {
     const onPopState = () => {
+      setShowPreloader(false)
       setPublicPage(publicPageFromPath(window.location.pathname))
       goTop()
     }
@@ -853,13 +862,19 @@ function App() {
         />
       )
     }
+    const greetingVisible = publicPage === 'landing' && showPreloader
     return (
-      <LandingPage
-        page={publicPage}
-        onNavigate={navigatePublic}
-        onGetStarted={() => navigatePublic('register')}
-        onLogin={() => navigatePublic('login')}
-      />
+      <>
+        <div inert={greetingVisible}>
+          <LandingPage
+            page={publicPage}
+            onNavigate={navigatePublic}
+            onGetStarted={() => navigatePublic('register')}
+            onLogin={() => navigatePublic('login')}
+          />
+        </div>
+        {greetingVisible && <Preloader onComplete={completePreloader} />}
+      </>
     )
   }
 

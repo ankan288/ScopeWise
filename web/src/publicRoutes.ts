@@ -16,3 +16,9 @@ export function publicPageFromPath(pathname: string): PublicPage {
   }
   return 'landing'
 }
+
+// Only an initial public landing-page visit/refresh is eligible. Client
+// approval links bypass the greeting, even when hosted at the root path.
+export function shouldPlayLandingPreloader(pathname: string, search: string): boolean {
+  return publicPageFromPath(pathname) === 'landing' && !new URLSearchParams(search).has('portal')
+}
