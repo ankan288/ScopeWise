@@ -8,6 +8,7 @@ import re
 import httpx
 import httpx2
 
+from .intake_guard import mask, allowed
 from .contracts import (
     ROOT,
     CATALOG,
@@ -230,16 +231,22 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
                 budget -= 1
                 await asyncio.sleep(1.5 if send is None else 0.05)
 
-    source = {m.id: m.text for m in req.messages}
+    source = {m.id: mask(m.text) for m in req.messages}
     latest = req.messages[-1].id
     previous = {d.field: d for d in req.current}
     data = {"catalog": CATALOG, **req.model_dump(include={"messages", "current"})}
+    for message in data["messages"]:
+        message["text"] = source[message["id"]]
+    for row in data["current"]:
+        row["evidence"] = [e for e in row["evidence"] if e["quote"] in source[e["source"]]]
     output = Analysis(
         request_id=req.request_id,
         base_version=req.base_version,
         changes=[],
         warnings=[],
     )
+    if not source[latest].strip(" .!?।"):
+        return output
     extracted = Extraction.model_validate_json(await run("a", data)).candidates
     unique(extracted)
     valid = {}
@@ -262,7 +269,7 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
                 else:
                     snapped.append(e)
         c.evidence = snapped
-        if not any(e.source == latest for e in c.evidence) or any(
+        if not allowed(c, source) or not any(e.source == latest for e in c.evidence) or any(
             e.quote not in source.get(e.source, "") for e in c.evidence
         ):
             output.warnings.append(WarningItem(field=c.field, code="quote_mismatch"))
