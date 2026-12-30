@@ -20,6 +20,7 @@ def initialize(url):
     with open_db(url) as db:
         db.execute("SELECT pg_advisory_xact_lock(726001)")
         db.execute(Path(__file__).with_name("schema.sql").read_text())
+        db.execute(Path(__file__).with_name("reliability_schema.sql").read_text())
 
 
 class Postgres:

@@ -44,7 +44,7 @@ export default function Impact({
   async function advise() {
     P(true)
     try {
-      const a = await request('/v1/impact', AbortSignal.timeout(45000), {
+      const a = await request('/v1/impact', AbortSignal.timeout(120000), {
         ...o,
         tone,
         language,

@@ -480,7 +480,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     controller.current = ctrl
     setBusy(true)
     setError('')
-    const timer = setTimeout(() => ctrl.abort(), 45000)
+    const timer = setTimeout(() => ctrl.abort(), 120000)
     const request_id = crypto.randomUUID?.() || Date.now().toString()
     try {
       const data = await request(path, ctrl.signal, { ...payload, request_id })
