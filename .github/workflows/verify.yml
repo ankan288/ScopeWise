@@ -76,7 +76,14 @@ jobs:
           docker volume create scopewise-check
           start_app() {
             docker run -d --name scopewise-test -v scopewise-check:/data -p 127.0.0.1:8021:8000 scopewise:review
-            curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:8021/ready
+            for attempt in {1..30}; do
+              if curl -fs --max-time 3 http://127.0.0.1:8021/ready; then break; fi
+              if [ "$attempt" = 30 ] || [ "$(docker inspect -f '{{.State.Running}}' scopewise-test)" != true ]; then
+                docker logs scopewise-test
+                return 1
+              fi
+              sleep 2
+            done
             curl -fsS http://127.0.0.1:8021/ | grep -q 'id="root"'
           }
           start_app
