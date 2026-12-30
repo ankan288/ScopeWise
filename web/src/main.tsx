@@ -10,6 +10,10 @@ import {
   type CorbelTheme,
 } from '@/components/ui/corbel-primitives'
 import {
+  ProjectFilters,
+  type ProjectFilter,
+} from '@/components/ui/filters'
+import {
   Check,
   CircleHelp,
   RotateCcw,
@@ -140,10 +144,7 @@ function App() {
   const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>(
     [],
   )
-  const [dashFilter, setDashFilter] = useState<
-    'all' | 'pending' | 'ready' | 'approved' | 'draft'
-  >('all')
-  const [dashClient, setDashClient] = useState('all')
+  const [dashFilters, setDashFilters] = useState<ProjectFilter[]>([])
   const [dashQuery, setDashQuery] = useState('')
   const [customTitle, setCustomTitle] = useState('')
   const [clientName, setClientName] = useState('')
@@ -938,14 +939,36 @@ function App() {
               (p) => p.approved_version !== null,
             ).length
             const filtered = projects.filter((p) => {
-              if (dashClient !== 'all' && p.client_name !== dashClient)
-                return false
-              if (dashFilter === 'pending' && !(p.pending_approvals || 0))
-                return false
-              if (dashFilter === 'ready' && (!p.ready || p.approved_version))
-                return false
-              if (dashFilter === 'approved' && !p.approved_version) return false
-              if (dashFilter === 'draft' && p.ready) return false
+              const pStatus =
+                (p.pending_approvals || 0) > 0
+                  ? 'Pending approval'
+                  : p.approved_version !== null
+                    ? 'Approved'
+                    : p.ready
+                      ? 'Ready for review'
+                      : 'Draft'
+              const pClient = p.client_name || 'Unassigned client'
+              const pReadiness =
+                p.score >= 90
+                  ? '90%+ Ready'
+                  : p.score >= 50
+                    ? '50–89% In progress'
+                    : 'Under 50% Early'
+
+              for (const f of dashFilters) {
+                if (!f.value.length) continue
+                const actual =
+                  f.type === 'Status'
+                    ? pStatus
+                    : f.type === 'Client'
+                      ? pClient
+                      : pReadiness
+                const matches =
+                  f.type === 'Status' && f.value.includes('Pending approval')
+                    ? (p.pending_approvals || 0) > 0 || f.value.includes(pStatus)
+                    : f.value.includes(actual)
+                if (f.operator === 'is not' ? matches : !matches) return false
+              }
               if (dashQuery.trim()) {
                 const q = dashQuery.toLowerCase()
                 return (
@@ -1065,7 +1088,7 @@ function App() {
                     </div>
                   </section>
                 )}
-                <div className="dash-toolbar mt-6">
+                <div className="mt-6 flex flex-col gap-3">
                   <input
                     type="search"
                     placeholder="Search projects or clients…"
@@ -1073,37 +1096,11 @@ function App() {
                     onChange={(e) => setDashQuery(e.target.value)}
                     aria-label="Search projects or clients"
                   />
-                  <select
-                    aria-label="Filter by client"
-                    value={dashClient}
-                    onChange={(e) => setDashClient(e.target.value)}
-                  >
-                    <option value="all">All clients</option>
-                    {uniqueClients.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex gap-2 flex-wrap mt-3">
-                  {(
-                    [
-                      ['all', 'All'],
-                      ['pending', 'Pending approval'],
-                      ['ready', 'Ready for review'],
-                      ['approved', 'Approved'],
-                      ['draft', 'Drafts'],
-                    ] as const
-                  ).map(([k, label]) => (
-                    <button
-                      key={k}
-                      className={dashFilter === k ? 'primary' : 'secondary'}
-                      onClick={() => setDashFilter(k)}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                  <ProjectFilters
+                    filters={dashFilters}
+                    setFilters={setDashFilters}
+                    clients={uniqueClients}
+                  />
                 </div>
                 {!filtered.length ? (
                   <div className="card mt-4">
