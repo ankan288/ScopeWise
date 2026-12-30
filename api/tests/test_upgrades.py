@@ -14,8 +14,14 @@ def isolated_db(tmp_path, monkeypatch):
     main.rate_buckets.clear()
     client.cookies.clear()
     monkeypatch.setenv("SCOPEWISE_DB_PATH", str(tmp_path / "test.db"))
-    monkeypatch.setenv("REQUIRE_AUTH", "false")
+    register_fixture_user()
     monkeypatch.setenv("APP_MODE", "fixture")
+
+
+def register_fixture_user():
+    assert client.post("/v1/auth/register", json={
+        "full_name": "Fixture User", "email": "fixture@example.com", "password": "FixturePass123"
+    }).status_code == 201
 
 
 def _check_fixture(i):
@@ -330,6 +336,7 @@ def test_pre_rename_link_survives_upgrade(tmp_path, monkeypatch):
     monkeypatch.delenv("BRIEFREADY_DB_PATH", raising=False)
     old_path = tmp_path / "api" / "briefready.db"
     monkeypatch.setenv("SCOPEWISE_DB_PATH", str(old_path))
+    register_fixture_user()
     assert save(snapshot(3)).is_success
     url = "/v1/portal/" + share().json()["token"]
     assert client.get(url).status_code == 200
@@ -349,6 +356,7 @@ def test_database_precedence_on_fresh_and_existing_installs(tmp_path, monkeypatc
     monkeypatch.delenv("BRIEFREADY_DB_PATH", raising=False)
     current = tmp_path / "api" / "scopewise.db"
     assert storage.db_path() == current
+    register_fixture_user()
     assert save(snapshot(3)).is_success
     old = current.with_name("briefready.db")
     old.touch()
@@ -480,6 +488,7 @@ def test_impact_uses_reviewed_figures(monkeypatch):
     payload = dict(change="Add checkout", currency="INR", base=2000, rate=300,
                    hours=5, days=1, brief="Landing page", tone="Firm", language="Hindi")
     assert client.post("/v1/impact",json=payload).status_code == 503
+    client.cookies.clear()
     monkeypatch.setenv("APP_MODE","live")
     assert client.post("/v1/impact",json=payload).status_code == 401
     user = dict(email="review@example.com",full_name="Test Owner",password="FixtureOwner123")
@@ -508,3 +517,51 @@ def test_owner_reminder_only_once(monkeypatch):
         assert reminders.run() == 1
         assert reminders.run() == 0
         assert calls[0][0] == user["email"]
+
+
+@pytest.mark.parametrize("reply, expected", [
+    ("We don't need checkout", []),
+    ("No need to rush", []),
+    ("make an Android app", ["scope"]),
+    ("Can you add online payment?", ["commerce"]),
+    ("We don't need checkout or a cart.", []),
+    ("No need to rush, next week is not necessary.", []),
+    ("Can you also make an Android app?", ["scope"]),
+    ("We don’t need a cart, but please add an Android app.", ["scope"]),
+    ("No payment needed. Can you add checkout?", ["commerce"]),
+])
+def test_reply_alerts_in_both_modes(reply, expected, monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from google import genai
+    from app import provider
+    from app.contracts import ScopeCreepRequest
+
+    messages = snapshot(4)["messages"]
+    messages[-1]["text"] = reply
+    req = ScopeCreepRequest(request_id="reply", messages=messages, current=snapshot(3)["decisions"])
+
+    class Stub:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        @property
+        def models(self):
+            return self
+
+        async def generate_content(self, **kwargs):
+            # Include a misleading partial quote to test the model output filter.
+            alerts = [dict(field=f, quote=q) for f, q in
+                      [("commerce", "cart"), ("deadline", "next week")] if q in reply]
+            return SimpleNamespace(text=json.dumps({"alerts": alerts}))
+
+    monkeypatch.setenv("GEMINI_API_KEY", "mock-only")
+    monkeypatch.setattr(genai, "Client", lambda **kw: SimpleNamespace(aio=Stub()))
+    for live in (False, True):
+        result = asyncio.run(provider.detect_scope_creep(req, live))
+        assert result.mode == ("live" if live else "heuristic")
+        assert [a.field for a in result.alerts] == expected
+        assert all(a.evidence.quote in reply for a in result.alerts)

@@ -1,3 +1,3 @@
-﻿member,planned_responsibility,completed_work,commit_or_other_proof,verified_by
-Ankan Ghosh,"Backend, Gemini, validation, revisions and recovery",,,
-Mehali Basu,"Editor, API integration, comparisons, copy actions and user testing",,,
+member,planned_responsibility,completed_work,commit_or_other_proof,verified_by
+Ankan Ghosh,"Backend, Gemini, validation, revisions and recovery","Integrated the five feature branches through the ankan288 account and reported four scope-alert examples for regression testing. Implementation was AI-assisted.","https://github.com/ankan288/ScopeWise/commit/c1711526cb240d404ed5cf520dca8ba94d7b7eac and api/tests/test_upgrades.py","GitHub merge history and project review notes"
+Mehali Basu,"Editor, API integration, comparisons, copy actions and user testing","Individual completion has not been confirmed. The editor and comparison features are present in the shared build.","docs/11-build.md records the assignment. tests/additional.py demonstrates shared functionality only.","Awaiting member confirmation"

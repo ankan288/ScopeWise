@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
-  CheckCircle2,
   Eye,
   EyeOff,
   Loader2,
@@ -39,15 +38,6 @@ export function LoginPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [forgotOpen, setForgotOpen] = useState(false)
-  const [code,setCode]=useState('')
-  const [replacement,setReplacement]=useState('')
-  const [sent,setSent]=useState(false)
-  const [forgotEmail, setForgotEmail] = useState('')
-  const [forgotBusy, setForgotBusy] = useState(false)
-  const [forgotMsg, setForgotMsg] = useState('')
-  const [forgotErr, setForgotErr] = useState('')
-
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
@@ -78,43 +68,6 @@ export function LoginPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
     }
   }
 
-  async function handleForgot(e: FormEvent) {
-    e.preventDefault()
-    setForgotErr('')
-    setForgotMsg('')
-    const cleanEmail = forgotEmail.trim()
-    if (!EMAIL_RE.test(cleanEmail)) {
-      setForgotErr('Enter a valid email address.')
-      return
-    }
-    setForgotBusy(true)
-    try {
-      if(sent){
-        await request('/v1/auth/reset-password',AbortSignal.timeout(15000),{token:code.trim(),new_password:replacement})
-        setReplacement('');setCode('');setSent(false);setForgotOpen(false);setEmail(cleanEmail);setPassword('');setForgotMsg('')
-        return
-      }
-      const res = await request(
-        '/v1/auth/forgot-password',
-        AbortSignal.timeout(15000),
-        { email: cleanEmail },
-      )
-      setSent(true)
-      setForgotMsg(
-        res.message ||
-          'If an account exists for that email, password reset instructions have been prepared.',
-      )
-    } catch (err) {
-      setForgotErr(
-        err instanceof ApiError
-          ? err.message
-          : 'Could not process the reset request. Please try again.',
-      )
-    } finally {
-      setForgotBusy(false)
-    }
-  }
-
   return (
     <div className="auth-shell">
       <div className="auth-topbar containerx between">
@@ -139,7 +92,6 @@ export function LoginPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
             <p>Log in to continue clarifying client requests and briefs.</p>
           </div>
 
-          {!forgotOpen ? (
             <form onSubmit={handleSubmit} noValidate className="auth-form">
               <label>
                 Email address
@@ -163,18 +115,6 @@ export function LoginPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
               <label>
                 <div className="between">
                   <span>Password</span>
-                  <button
-                    type="button"
-                    className="plain auth-inline-link"
-                    onClick={() => {
-                      setForgotOpen(true)
-                      setForgotEmail(email)
-                      setForgotMsg('')
-                      setForgotErr('')
-                    }}
-                  >
-                    Forgot password?
-                  </button>
                 </div>
                 <div className="input-icon-wrap">
                   <LockKeyhole className="input-icon" />
@@ -238,74 +178,6 @@ export function LoginPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
                 </button>
               </p>
             </form>
-          ) : (
-            <form onSubmit={handleForgot} noValidate className="auth-form">
-              <p className="small">
-                Enter the email address for your account and we&apos;ll prepare
-                password reset instructions.
-              </p>
-              <label>
-                Email address
-                <div className="input-icon-wrap">
-                  <Mail className="input-icon" />
-                  <input
-                    type="email"
-                    autoComplete="email"
-                    placeholder="you@company.com"
-                    value={forgotEmail}
-                    onChange={(e) => {
-                      setForgotEmail(e.target.value)
-                      setForgotErr('')
-                    }}
-                    disabled={forgotBusy}
-                    required
-                  />
-                </div>
-              </label>
-
-              {sent && <>
-              <label>Reset code<input autoComplete="one-time-code" value={code} onChange={e=>setCode(e.target.value)} /></label>
-              <label>New password<input type="password" autoComplete="new-password" placeholder="At least 8 characters, letter & number" value={replacement} onChange={e=>setReplacement(e.target.value)} /></label>
-              <button type="button" className="plain" onClick={()=>{setSent(false);setForgotMsg('');setCode('');setReplacement('')}}>Request another code</button>
-              </>}
-              {forgotErr && (
-                <p role="alert" className="notice auth-error">
-                  {forgotErr}
-                </p>
-              )}
-              {forgotMsg && (
-                <p role="status" className="notice auth-success">
-                  <CheckCircle2 />
-                  <span>{forgotMsg}</span>
-                </p>
-              )}
-
-              <button
-                type="submit"
-                className="primary auth-submit"
-                disabled={forgotBusy}
-              >
-                {forgotBusy ? (
-                  <>
-                    <Loader2 className="spin" />
-                    Sending…
-                  </>
-                ) : (
-                  sent ? 'Reset password' : 'Send reset instructions'
-                )}
-              </button>
-
-              <p className="auth-switch">
-                <button
-                  type="button"
-                  className="plain auth-inline-link"
-                  onClick={() => setForgotOpen(false)}
-                >
-                  Back to login
-                </button>
-              </p>
-            </form>
-          )}
         </section>
       </main>
     </div>

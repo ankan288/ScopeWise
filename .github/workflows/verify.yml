@@ -20,12 +20,21 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r api/requirements.txt playwright
       - run: python -m playwright install --with-deps chromium
-      - run: sudo apt-get install -y poppler-utils tesseract-ocr
+      - run: sudo apt-get install -y poppler-utils tesseract-ocr ffmpeg
       - run: npm ci && npm run test:ci && npm run build
         working-directory: web
       - run: python -m pytest -q
         working-directory: api
       - run: python tests/browser.py && python tests/additional.py
+      - name: Record the fixture walkthrough
+        run: |
+          RECORD_DEMO=1 python tests/browser.py
+          ffmpeg -loglevel error -i test-output/ScopeWise.webm -c:v libx264 -preset veryfast -crf 19 -pix_fmt yuv420p -movflags +faststart ScopeWise.mp4
+          ffprobe -v error -show_entries format=duration -show_entries stream=width,height ScopeWise.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScopeWise-walkthrough
+          path: ScopeWise.mp4
       - run: |
           git archive --format=zip -o ScopeWise.zip HEAD
           zip -qr ScopeWise.zip web/dist
@@ -33,3 +42,54 @@ jobs:
         with:
           name: ScopeWise-demo
           path: ScopeWise.zip
+      - name: Check one synthetic Gemini request
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/fix/private-workspaces-scope' && (github.event.created || contains(github.event.head_commit.message, '[check-gemini]')))
+        working-directory: api
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python - <<'PY'
+          import asyncio, os
+          from app.provider import gemini
+          from app.contracts import Suggestion
+          if not os.getenv("GEMINI_API_KEY"):
+              print("Live check skipped. Repository key unavailable.")
+          else:
+              data = dict(brief="Website only", change="Add Android app", hours=10,
+                          rate=500, extra=5000, base=20000, total=25000, days=3,
+                          currency="INR", tone="Professional", language="English")
+              try:
+                  Suggestion.model_validate_json(asyncio.run(gemini("impact", data)))
+              except Exception as exc:
+                  raise SystemExit("Live request failed: " + type(exc).__name__) from None
+              print("Live Gemini response passed schema validation.")
+          PY
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the deployment image and verify saved data across replacement
+        run: |
+          set -eu
+          docker build -t scopewise:review .
+          docker volume create scopewise-check
+          start_app() {
+            docker run -d --name scopewise-test -v scopewise-check:/data -p 127.0.0.1:8021:8000 scopewise:review
+            for attempt in {1..30}; do
+              if curl -fs --max-time 3 http://127.0.0.1:8021/ready; then break; fi
+              if [ "$attempt" = 30 ] || [ "$(docker inspect -f '{{.State.Running}}' scopewise-test)" != true ]; then
+                docker logs scopewise-test
+                return 1
+              fi
+              sleep 2
+            done
+            curl -fsS http://127.0.0.1:8021/ | grep -q 'id="root"'
+          }
+          start_app
+          curl -fsS -H 'Content-Type: application/json' -d '{"email":"editor@example.org","full_name":"Demo Editor","password":"ExampleTest123"}' http://127.0.0.1:8021/v1/auth/register | python -c 'import json,sys; assert json.load(sys.stdin)["user"]["role"] == "editor"'
+          docker rm -f scopewise-test
+          start_app
+          curl -fsS -H 'Content-Type: application/json' -d '{"email":"editor@example.org","password":"ExampleTest123"}' http://127.0.0.1:8021/v1/auth/login | python -c 'import json,sys; assert json.load(sys.stdin)["user"]["role"] == "editor"'
+          docker rm -f scopewise-test
+          docker volume rm scopewise-check

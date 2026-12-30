@@ -49,7 +49,7 @@ def test_secure_cookie_attributes_and_tamper_resistance():
         },
     )
     assert res.status_code == 201
-    assert res.json()["user"]["role"] == "owner"
+    assert res.json()["user"]["role"] == "editor"
     assert "password_hash" not in res.text
 
     set_cookie = res.headers.get("set-cookie", "")
@@ -65,7 +65,7 @@ def test_secure_cookie_attributes_and_tamper_resistance():
 
 
 def test_rbac_enforcement_and_require_auth(monkeypatch):
-    # First user becomes owner
+    # Only the operator may bootstrap an owner.
     r1 = client.post(
         "/v1/auth/register",
         json={
@@ -75,6 +75,10 @@ def test_rbac_enforcement_and_require_auth(monkeypatch):
         },
     )
     assert r1.status_code == 201
+
+    assert r1.json()["user"]["role"] == "editor"
+    assert client.post("/v1/auth/role", json={"email":"owner@scopewise.test","role":"owner"}).status_code == 403
+    storage.update_user_role("owner@scopewise.test", "owner")
 
     # Second user becomes editor
     client.cookies.clear()
@@ -89,13 +93,14 @@ def test_rbac_enforcement_and_require_auth(monkeypatch):
     assert r2.status_code == 201
     assert r2.json()["user"]["role"] == "editor"
 
-    # Editor can save a project, but cannot delete it or change roles
+    # Editors can delete their own work. Role administration remains restricted.
     save = client.post(
         "/v1/projects",
         json={"id": "p1", "title": "RBAC Test", "history": [_snap3()]},
     )
     assert save.status_code == 200
-    assert client.delete("/v1/projects/p1").status_code == 403
+    assert client.delete("/v1/projects/p1").is_success
+    assert client.get("/v1/projects/p1").status_code == 404
     assert (
         client.post(
             "/v1/auth/role",
@@ -140,6 +145,9 @@ def test_rbac_enforcement_and_require_auth(monkeypatch):
 
 
 def test_sql_injection_payloads_are_parameterized():
+    assert client.post("/v1/auth/register", json={
+        "full_name": "Fixture User", "email": "fixture@example.com", "password": "FixturePass123"
+    }).status_code == 201
     client.post(
         "/v1/projects",
         json={"id": "safe-proj", "title": "Safe Project", "history": [_snap3()]},
@@ -192,6 +200,32 @@ def test_separate_workspaces_and_live_role_changes(monkeypatch):
     assert b.get('/v1/projects/bakery').status_code==404
     assert b.post('/v1/projects',json=project).status_code==409
     assert b.post('/v1/projects/bakery/portal',json={'version':3}).status_code==404
+    storage.update_user_role("alpha@example.com", "owner")
     assert a.post('/v1/auth/role',json=dict(email='beta@example.com',role='viewer')).is_success
     assert b.get('/v1/auth/me').json()['user']['role']=='viewer'
     assert b.post('/v1/projects',json=dict(project,id='second')).status_code==403
+
+
+def test_private_project_and_session_rotation(monkeypatch):
+    # Even a stale demo configuration cannot open the workspace.
+    monkeypatch.setenv("REQUIRE_AUTH", "false")
+    guest, owner, other = (TestClient(main.app) for _ in range(3))
+    for c, name in [(owner, "First"), (other, "Second")]:
+        assert c.post("/v1/auth/register", json=dict(full_name=name,
+                      email=name+"@example.com", password="FixturePass123")).is_success
+    path = "/v1/projects/private"
+    project = dict(id="private", title="Private", client_email="secret@example.org",
+                   history=[_snap3()])
+    assert owner.post("/v1/projects", json=project).is_success
+    link = owner.post(path+"/portal", json={"version":3}).json()["token"]
+    for result in (guest.get("/v1/projects"), guest.get(path), guest.delete(path),
+                   guest.post("/v1/projects", json=project),
+                   guest.post(path+"/portal", json={"version":3})):
+        assert result.status_code == 401
+    assert "secret@example.org" not in other.get("/v1/projects").text
+    assert other.get(path).status_code == 404
+    assert other.post("/v1/portal/"+link+"/revoke").status_code == 404
+    assert other.delete(path).status_code == 404
+    assert owner.get(path).json()["client_email"] == project["client_email"]
+    monkeypatch.setenv("SESSION_SECRET", "rotated-test-secret")
+    assert owner.get(path).status_code == 401

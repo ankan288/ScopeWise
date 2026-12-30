@@ -2,9 +2,13 @@
 
 ScopeWise helps a freelancer turn a website request into a versioned brief. Review evidence, resolve questions, export a PDF and collect a response for a specific version. The launcher and some configuration names retain the original BriefReady name.
 
-Sign in to access your own projects. The first account administers roles. Provision it privately before opening registration. New editors can create and edit their own projects. Only the owner role can delete. Accounts never share a project list. Reviewers use a version-specific link. A typed name is not identity verification.
+Sign in to access your own projects. Every new account starts as an editor, including the first. Editors and owners can create, change and delete their own projects. Viewers have read-only access. Existing role assignments are preserved. If role administration is needed, verify the account offline and run `python provision_owner.py EMAIL` from api/ against the intended database. Accounts never share a project list. Reviewers use a version-specific link. A typed name is not identity verification.
 
-Use the same origin for the app and API. Authentication defaults to required and is mandatory in live mode. Only use REQUIRE_AUTH=false in an isolated local demo. Sessions are checked against SQLite on every request. Use HTTPS and COOKIE_SECURE=true in production. The Render blueprint uses a persistent disk at /var/data and one Docker instance. Check hosting costs before deploying.
+Use the same origin for the app and API. Login is required for every workspace action, including fixture mode. The old REQUIRE_AUTH switch no longer bypasses login. The password recovery link is hidden. Sessions use a keyed digest stored in SQLite. Render generates SESSION_SECRET for new Blueprint deployments. For an existing service, set SESSION_SECRET once in the service environment using a private random value generated with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Keep the value out of Git. Local runs without a configured secret use a fresh process key. Restarting with a new key or upgrading from the previous session format requires another login. Use HTTPS and COOKIE_SECURE=true in production. The Render blueprint uses a persistent disk at /var/data and one Docker instance. Check hosting costs before deploying.
+
+## Round 2
+
+See the [submission record](evidence/submission.md), [test results](evidence/TESTS.md) and [contribution evidence](evidence/contributions.csv). The demo uses fictional data. After launching, choose **Create Account** for your workspace or log in to an existing one. The reviewer only needs the version-specific link.
 
 ## Start on Windows
 
@@ -48,6 +52,10 @@ The sample path expects the provided conversation and corresponding reviewed val
 ## Use a different request
 
 For a manual entry choose the relevant decision, select **Edit**, set the status, type the interpretation and highlight the exact words in the full source or paste a matching quote. A confirmed decision requires a source and an explicit acknowledgement. Disputes require two distinct passages. You can also revise question wording, change optional priorities within their floors and copy a draft even when checks are temporarily unavailable. Use **Edit decisions** on a saved snapshot to create an edit-only revision.
+
+## Scope change alerts
+
+Compare a new reply with an established brief. Payment and deadline terms inside declined requests are ignored. An Android app counts as added scope. Live mode merges keyword matches with model suggestions, checks quoted text against the original reply and filters negated evidence. A later affirmative request can still raise an alert. These English rules are advisory and may miss complex wording.
 
 ## Enable Gemini
 
@@ -130,12 +138,20 @@ Pass `--env-file api/.env` before the image name to choose a mode. The container
 
 ## Limitations
 
-The app supports one English website conversation of up to ten messages with 4,000 characters per message and 16,000 overall. The backend rejects requests above 128 KiB. A missing source or failed meaning check cannot become a model-confirmed item. A human can still enter an incorrect interpretation in manual review. Screenshots show simulated client exchanges. No participant feedback, verified individual contributions, public repository or hosting is claimed.
+The app supports one English website conversation of up to ten messages with 4,000 characters per message and 16,000 overall. The default request limit is 128 KiB. Project history and file imports have larger limits. A missing source or failed meaning check cannot become a model-confirmed item. A human can still enter an incorrect interpretation in manual review. Screenshots show simulated client exchanges. See the submission record for user testing and release status.
 
 ## Change review and operations
 
 * Open **Import a message or voice note** to preview UTF-8 chat exports, plain-text EML, DOCX paragraphs, PDF text from the first 20 pages, or screenshots. The server accepts up to 4 MiB. Trim the preview to 4,000 characters per message. For local installs, add Poppler (pdftotext) and Tesseract with English, Bengali and Hindi data to PATH. Docker includes them. Browser dictation depends on browser support. Consented recording uploads require live Gemini. Obtain client permission before sharing sensitive material.
 * In **Brief**, use **Change estimate, negotiation & documents**. Verify hours, rate, baseline and added days. The local quote uses whole currency units. AI suggestions in English, Hindi or Bengali use the configured live provider and never modify the quote automatically. Review the text templates before sending. Saving a change appends its terms and resets approval. A certificate records a named portal response only.
 * New approval links last 1 to 30 days, default 7. Existing links expire seven days after creation on upgrade. Keep links private. Anyone holding a valid link can view the version including source messages. Choose **Projects** to revoke a pending link, see review deadlines or draft a reminder in the local email client. Confirmed requirements can receive individual comments. A revision requires **Request changes**. The open brief checks for a client response every ten seconds while idle. The dashboard counts current approvals and saved revisions.
-* Set SMTP_HOST, SMTP_PORT (465 by default), SMTP_FROM and credentials in api/.env for implicit TLS delivery of reset codes and notifications. On the same host with the same database and environment, optionally schedule `cd api && python -m app.reminders` hourly. This sends owners one reminder in the final 24 hours of each pending review. Client reminders stay under user control.
+* Set SMTP_HOST, SMTP_PORT (465 by default), SMTP_FROM and credentials in api/.env for notifications over implicit TLS. On the same host with the same database and environment, optionally schedule `cd api && python -m app.reminders` hourly. This sends owners one reminder in the final 24 hours of each pending review. Client reminders stay under user control.
 * Monitor /health for process and provider configuration and /ready for database access. Run a single instance with persistent SQLite storage. Back up the database before upgrades. Rebuild web/dist after switching branches. CI exercises the offline workflow and packages the built app. Live model output, microphone permissions, SMTP delivery and hosted storage require separate deployment checks.
+
+## Release and deployment checks
+
+Use the **ScopeWise-demo** artifact from the latest successful [verification run](https://github.com/ankan288/ScopeWise/actions/workflows/verify.yml). Extract the inner ScopeWise.zip before launching. It contains web/dist. A GitHub source archive requires a frontend build.
+
+For an existing Render service, enter SMTP_HOST, SMTP_PORT (465), SMTP_FROM, SMTP_USER and SMTP_PASSWORD in the private service environment. The Blueprint lists these keys, but does not supply credentials. Configure an implicit TLS provider and verify the sender account before trying delivery. The password reset link stays hidden. Before inviting testers, verify the existing roles and the /var/data disk. Rebuilding the image alone does not migrate a database from /tmp.
+
+When analysis falls back to manual review, custom replies are still checked against confirmed decisions using the keyword rules. Manual review skips model calls. See the [release record](evidence/submission.md) for limitations.

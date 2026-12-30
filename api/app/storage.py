@@ -187,12 +187,12 @@ def list_projects(owner: str) -> dict:
     }
 
 
-def get_project(project_id: str, owner: str | None = None) -> dict | None:
+def get_project(project_id: str, owner: str) -> dict | None:
     with _connect() as conn:
         row = conn.execute(
-            "SELECT * FROM projects WHERE id = ?", (project_id,)
+            "SELECT * FROM projects WHERE id = ? AND owner_id = ?", (project_id, owner)
         ).fetchone()
-        if not row or (owner is not None and row["owner_id"] != owner):
+        if not row:
             return None
         portals = conn.execute(
             """
@@ -321,7 +321,7 @@ def delete_project(project_id: str, owner: str) -> bool:
         if not conn.execute("SELECT 1 FROM projects WHERE id=? AND owner_id=?", (project_id, owner)).fetchone():
             return False
         conn.execute("DELETE FROM portals WHERE project_id = ?", (project_id,))
-        cur = conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+        cur = conn.execute("DELETE FROM projects WHERE id = ? AND owner_id = ?", (project_id, owner))
         conn.commit()
         return cur.rowcount > 0
 
@@ -382,20 +382,23 @@ def revoke(token, owner):
 
 def get_portal(token: str) -> dict | None:
     with _connect() as conn:
-        row = conn.execute("SELECT * FROM portals WHERE token = ?", (token,)).fetchone()
-    if not row or row["status"] == "revoked" or row["expires_at"] <= _now():
-        return None
-    proj = get_project(row["project_id"])
-    if not proj:
+        # Public review reads are limited to the grant and its version.
+        row = conn.execute(
+            """SELECT t.*, p.title, p.version AS latest, p.data_json
+               FROM portals t JOIN projects p ON p.id = t.project_id
+               WHERE t.token=? AND t.status!='revoked' AND t.expires_at>?""",
+            (token, _now()),
+        ).fetchone()
+    if not row:
         return None
     snapshot = next(
-        (s for s in proj["history"] if s.get("version") == row["version"]), None
+        (s for s in json.loads(row["data_json"])["history"] if s.get("version") == row["version"]), None
     )
     if not snapshot:
         return None
     status = row["status"]
     if status == "pending" and (
-        proj["version"] != row["version"]
+        row["latest"] != row["version"]
         or snapshot.get("approved")
         or not snapshot.get("ready")
     ):
@@ -403,7 +406,7 @@ def get_portal(token: str) -> dict | None:
     return {
         "token": row["token"],
         "project_id": row["project_id"],
-        "title": proj["title"],
+        "title": row["title"],
         "version": row["version"],
         "status": status,
         "client_name": row["client_name"],
@@ -497,7 +500,7 @@ def _create_session(conn: sqlite3.Connection, user_id: str) -> str:
     expires = (now + timedelta(days=7)).isoformat()
     conn.execute(
         "INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-        (token, user_id, now.isoformat(), expires),
+        (security.session_key(token), user_id, now.isoformat(), expires),
     )
     return token
 
@@ -515,8 +518,8 @@ def register_user(full_name: str, email: str, password: str) -> dict:
         ).fetchone()
         if existing:
             raise Conflict("An account with this email already exists.")
-        count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-        role = "owner" if count == 0 else "editor"
+        # Public signup never grants role-management privileges.
+        role = "editor"
         conn.execute(
             "INSERT INTO users (id, full_name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
             (user_id, clean_name, clean_email, pw_hash, role, created_at),
@@ -554,6 +557,7 @@ def login_user(email: str, password: str) -> dict | None:
 def get_session_user(token: str) -> dict | None:
     if not token:
         return None
+    token = security.session_key(token)
     with _connect() as conn:
         row = conn.execute(
             """
@@ -597,6 +601,7 @@ def update_user_role(email: str, role: str) -> dict | None:
 def delete_session(token: str) -> None:
     if not token:
         return
+    token = security.session_key(token)
     with _connect() as conn:
         conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
         conn.commit()

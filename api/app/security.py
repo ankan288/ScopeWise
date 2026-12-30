@@ -1,6 +1,8 @@
 """Argon2id password hashing, database-backed HttpOnly cookies, and RBAC helpers."""
 
 import os
+import hmac
+import secrets
 from typing import Literal
 
 from argon2 import PasswordHasher, Type
@@ -11,7 +13,7 @@ Role = Literal["owner", "editor", "viewer"]
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {
     "owner": {"read", "write", "analyze", "portal", "delete", "admin"},
-    "editor": {"read", "write", "analyze", "portal"},
+    "editor": {"read", "write", "analyze", "portal", "delete"},
     "viewer": {"read"},
 }
 
@@ -53,8 +55,14 @@ def cookie_options(request: Request) -> dict:
     }
 
 
-def require_auth() -> bool:
-    return os.getenv("REQUIRE_AUTH", "true").lower() != "false" or os.getenv("APP_MODE") == "live"
+# Local sessions expire on restart unless the operator supplies a persistent secret.
+_PROCESS_SECRET = secrets.token_bytes(32)
+
+
+def session_key(token: str) -> str:
+    configured = os.getenv("SESSION_SECRET")
+    secret = configured.encode() if configured else _PROCESS_SECRET
+    return hmac.digest(secret, token.encode(), "sha256").hex()
 
 
 def token_for(request: Request):
@@ -69,10 +77,7 @@ def check_rbac(request: Request, permission: str):
     token = token_for(request)
     user = storage.get_session_user(token or "")
     if not user:
-        if require_auth() or token or permission == "admin":
-            return 401, "unauthorized", "Authentication required."
-        request.state.uid = "demo"
-        return None
+        return 401, "unauthorized", "Authentication required."
     request.state.uid = user["id"]
     if permission not in ROLE_PERMISSIONS.get(user["role"], set()):
         return 403, "forbidden", "Your current role does not allow this operation."

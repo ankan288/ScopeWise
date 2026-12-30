@@ -221,7 +221,7 @@ def auth_logout(request: Request):
 
 @app.post("/v1/auth/forgot-password")
 def auth_forgot_password(data: ForgotPasswordRequest, tasks: BackgroundTasks):
-    if not mail.configured() and security.require_auth():
+    if not mail.configured():
         return error(503, "mail_unavailable", "Email recovery is unavailable. Contact your workspace operator.")
     code = storage.create_password_reset(data.email)
     if code:
@@ -316,11 +316,11 @@ async def impact(data: Advice, request: Request):
 
 
 @app.post("/v1/scope-creep", response_model=ScopeCreepResponse)
-async def scope_creep(data: ScopeCreepRequest, request: Request):
+async def scope_creep(data: ScopeCreepRequest, request: Request, rules_only: bool = False):
     denied = security.check_rbac(request, "analyze")
     if denied:
         return error(*denied)
-    return await detect_scope_creep(data, live=(mode() == "live"))
+    return await detect_scope_creep(data, live=(not rules_only and mode() == "live"))
 
 
 @app.get("/v1/projects")

@@ -317,6 +317,13 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
 
 _CREEP_RULES = [
     (
+        "scope",
+        "high",
+        ("app", "android", "ios", "mobile application"),
+        "Additional platform requested",
+        "An app may require separate design, implementation and device testing.",
+    ),
+    (
         "commerce",
         "high",
         ("deposit", "checkout", "pay online", "payment", "stripe", "razorpay", "cart"),
@@ -347,16 +354,43 @@ _CREEP_RULES = [
 ]
 
 
+_CLAUSE = re.compile(
+    r"[;.!?\n]|\b(?:but|however|instead|yet)\b|"
+    r"(?:,|\band\b)\s*(?=(?:can|could|please|add|include|we need|we want|make)\b)",
+    re.I,
+)
+_NEGATIVE = re.compile(
+    r"\b(?:no|never|without|do not|don['’]t|doesn['’]t|not needed|"
+    r"not necessary|not required|unnecessary|view-only|exclude|skip)\b", re.I
+)
+
+
+def _positive_span(sentence, start, end):
+    left, right = 0, len(sentence)
+    for boundary in _CLAUSE.finditer(sentence):
+        if boundary.end() <= start:
+            left = boundary.end()
+        elif boundary.start() >= end:
+            right = boundary.start()
+            break
+    return not _NEGATIVE.search(sentence[left:right])
+
+
 def _matching_sentences(text: str, keywords):
-    # Keep exact source spans and allow a later request after a negated mention.
     terms = "|".join(re.escape(k) for k in keywords)
     pattern = re.compile(rf"\b(?:{terms})s?\b", re.IGNORECASE)
     for match in re.finditer(r"[^.!?\n]+[.!?]?", text):
         sentence = match.group().strip()
-        hit = pattern.search(sentence)
-        if hit:
-            start = max(0, hit.start() - 100) if len(sentence) > 500 else 0
-            yield sentence[start : start + 500]
+        for hit in pattern.finditer(sentence):
+            if _positive_span(sentence, *hit.span()):
+                start = max(0, hit.start() - 100) if len(sentence) > 500 else 0
+                yield sentence[start : start + 500]
+                break
+
+
+def _affirmative_quote(text, quote):
+    # Inspect full context even if the model quoted a single keyword.
+    return any(_positive_span(text, *m.span()) for m in re.finditer(re.escape(quote), text))
 
 
 def _heuristic_creep(req: ScopeCreepRequest) -> list[ScopeCreepItem]:
@@ -368,11 +402,6 @@ def _heuristic_creep(req: ScopeCreepRequest) -> list[ScopeCreepItem]:
         if not d or d.status not in ("confirmed", "disputed"):
             continue
         for quote in _matching_sentences(latest.text, keywords):
-            if field == "commerce" and any(
-                neg in quote.lower()
-                for neg in ("no online", "no deposit", "no payment", "view-only")
-            ):
-                continue
             alerts.append(
                 ScopeCreepItem(
                     field=field,
@@ -420,7 +449,7 @@ async def detect_scope_creep(req: ScopeCreepRequest, live: bool) -> ScopeCreepRe
                 "Compare the newest client message against the previously confirmed decisions. "
                 "Identify any scope creep: new features, extra pages, payment/commerce additions, "
                 "tighter deadlines, or budget reductions that contradict or expand confirmed scope. "
-                "Only cite exact verbatim substrings from the newest message. Return empty list if none."
+                "Ignore declined additions and waived deadlines. Only cite exact verbatim substrings from the newest message. Return empty list if none."
             )
             payload = {
                 "confirmed": [
@@ -459,6 +488,7 @@ async def detect_scope_creep(req: ScopeCreepRequest, live: bool) -> ScopeCreepRe
                         and q
                         and q in latest.text
                         and len(q) <= 500
+                        and _affirmative_quote(latest.text, q)
                     ):
                         alerts.append(
                             ScopeCreepItem(
