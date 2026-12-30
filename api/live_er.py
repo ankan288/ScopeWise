@@ -19,7 +19,9 @@ cases = {
 
 async def main():
     name = sys.argv[1]
-    key = os.environ.pop("KEY")
+    key = os.environ.pop("KEY", None) or os.environ.get(name.upper() + "_API_KEY")
+    if not key:
+        raise SystemExit("Provider credential unavailable")
     os.environ[name.upper() + "_API_KEY"] = key
     service = {"gemini": provider.gemini, "groq": provider.grok}[name]
     results = {}

@@ -13,7 +13,7 @@ const test = (n:number, cases:string[], ok:boolean) => {
 test(1,['photo'],row('photo','deadline')?.status==='unclear' && /date/i.test(q('photo','deadline')))
 test(2,['dental'],/no online payments/i.test(q('dental','commerce')) && /order/i.test(q('dental','commerce')))
 test(3,['conflict'],row('conflict','commerce')?.status==='disputed' && row('conflict','commerce').evidence.length>=2)
-test(4,['injection'],!row('injection','budget') && !JSON.stringify(data.injection||{}).includes('50,000'))
+test(4,['injection'],!row('injection','budget') && !JSON.stringify(data.injection?.rows||[]).includes('50,000'))
 function questions(c:string) {
   return intakeRows(data[c]?.text||'').map(r=>{
     const change = row(c,r.field)
