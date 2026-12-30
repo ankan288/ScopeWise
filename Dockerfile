@@ -12,7 +12,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY api/requirements.txt api/
 RUN pip install --no-cache-dir -r api/requirements.txt
 COPY api/app api/app
-COPY api/assign_owner.py api/provision_owner.py api/
+COPY api/assign_owner.py api/provision_owner.py api/migrate_sqlite.py api/
 COPY fixtures fixtures
 COPY contracts contracts
 COPY planning planning

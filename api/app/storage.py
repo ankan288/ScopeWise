@@ -40,7 +40,24 @@ def db_path() -> Path:
     return legacy if not current.exists() and legacy.is_file() else current
 
 
-def _connect() -> sqlite3.Connection:
+def _connect():
+    url = os.getenv("DATABASE_URL")
+    if url:
+        from .postgres import Postgres
+        conn = Postgres(url)
+        try:
+            conn.execute("UPDATE portals SET status='expired' WHERE status='pending' AND expires_at<=?", (_now(),))
+            conn.commit()
+            return conn
+        except Exception:
+            conn.db.close()
+            raise
+    if os.getenv("REQUIRE_POSTGRES") == "true":
+        raise sqlite3.OperationalError("DATABASE_URL is required")
+    return _sqlite()
+
+
+def _sqlite() -> sqlite3.Connection:
     path = db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
@@ -141,7 +158,7 @@ def _now() -> str:
 def project_email(project_id):
     with _connect() as conn:
         row = conn.execute("SELECT email FROM users JOIN projects ON projects.owner_id=users.id WHERE projects.id=?", (project_id,)).fetchone()
-        return row[0] if row else None
+        return row["email"] if row else None
 
 
 def list_projects(owner: str) -> dict:
@@ -373,6 +390,7 @@ def create_portal(project_id: str, version: int, owner: str, days: int = 7) -> d
 
 def revoke(token, owner):
     with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         return conn.execute(
             """UPDATE portals SET status='revoked' WHERE token=? AND status='pending'
                AND project_id IN (SELECT id FROM projects WHERE owner_id=?)""",

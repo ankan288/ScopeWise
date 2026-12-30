@@ -23,8 +23,8 @@ def run():
         token = (review["token"],)
         with storage._connect() as conn:
             if not conn.execute(
-                """INSERT OR IGNORE INTO reminders SELECT token FROM portals
-                   WHERE token=? AND status='pending'""", token
+                """INSERT INTO reminders SELECT token FROM portals
+                   WHERE token=? AND status='pending' ON CONFLICT(token) DO NOTHING""", token
             ).rowcount:
                 continue
         if mail.deliver(review["email"], "ScopeWise review due soon",

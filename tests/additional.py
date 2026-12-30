@@ -29,6 +29,8 @@ proc = subprocess.Popen(
     cwd=root / "api",
     env={
         **os.environ,
+        "DATABASE_URL": "", "REQUIRE_POSTGRES": "false", "SMTP_HOST": "",
+        "RESEND_API_KEY": "", "R2_BUCKET": "",
         "APP_MODE": "fixture",
         "SCOPEWISE_DB_PATH": str(Path(db_dir.name) / "browser.db"),
     },

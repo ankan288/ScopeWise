@@ -5,3 +5,9 @@ Run FastAPI on Render using the repository Dockerfile and render.yaml. Use /read
 Import the same revision into Vercel. Choose web as the project root, Vite and Node 24. Set RENDER_API_ORIGIN to the actual HTTPS Render origin without a path. Leave VITE_API_BASE_URL and VITE_PUBLIC_APP_URL unset. Set ALLOWED_ORIGIN on Render to the final HTTPS Vercel origin. Use different databases and storage credentials for preview deployments.
 
 Vercel forwards /v1, /health and /ready before React handles page requests. Use the Vercel URL for login and review links. Verify /ready returns JSON, sign in, reload, open a shared link in a private window and sign out. Verify that /v1/projects returns 401 after sign-out. Do not cache account or review responses. A Vercel frontend requires a running backend.
+
+## Neon PostgreSQL
+
+Set DATABASE_URL on Render to a pooled Neon PostgreSQL connection string including sslmode=require or stronger. Keep REQUIRE_POSTGRES=true on the hosted service. The first connection initializes the tables and indexes. Transaction-level locks serialize competing edits. SQLite remains available to local demos with no database URL. Never point TEST_DATABASE_URL at real data.
+
+For an existing workspace, stop writes, keep the original disk and take a consistent SQLite backup before changing the deployment. Use the current SQLite schema, including owner and expiry columns. Run `python migrate_sqlite.py /path/to/backup.db` from api/ with DATABASE_URL pointing to a new empty database. The transaction copies accounts, projects, reviews and reminder markers. Sessions and reset tokens are intentionally excluded. Verify account access and existing review links before switching traffic. Retain the original snapshot for rollback. Do not detach a Render disk until the migration is verified.
