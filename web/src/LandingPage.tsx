@@ -4,9 +4,7 @@ import GhostFibers from './GhostFibers.jsx'
 import { FeatureShowcase, WorkflowShowcase } from './MarketingDetails'
 import {
   ArrowRight,
-  CheckCircle2,
   Menu,
-  Sparkles,
   X,
 } from 'lucide-react'
 
@@ -137,10 +135,6 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin }: Landing
             <section id="home" className="hero-section">
               <div className="containerx hero-grid">
                 <div className="hero-copy">
-                  <span className="hero-pill">
-                    <Sparkles />
-                    AI-powered requirement clarification
-                  </span>
                   <h1>Turn vague client requests into clear project briefs.</h1>
                   <p className="hero-sub">
                     ScopeWise helps freelancers and agencies transform unstructured
@@ -163,20 +157,6 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin }: Landing
                     >
                       Login
                     </button>
-                  </div>
-                  <div className="hero-trust">
-                    <span>
-                      <CheckCircle2 />
-                      Exact source quotes
-                    </span>
-                    <span>
-                      <CheckCircle2 />
-                      Versioned client sign-off
-                    </span>
-                    <span>
-                      <CheckCircle2 />
-                      Instant PDF export
-                    </span>
                   </div>
                 </div>
 
