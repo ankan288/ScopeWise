@@ -1,5 +1,7 @@
 # ScopeWise • Team Olympus
 
+[Production setup](docs/hosting.md)
+
 ScopeWise helps a freelancer turn a website request into a versioned brief. Review evidence, resolve questions, export a PDF and collect a response for a specific version. The launcher and some configuration names retain the original BriefReady name.
 
 Sign in to access your own projects. Every new account starts as an editor, including the first. Editors and owners can create, change and delete their own projects. Viewers have read-only access. Existing role assignments are preserved. If role administration is needed, verify the account offline and run `python provision_owner.py EMAIL` from api/ against the intended database. Accounts never share a project list. Reviewers use a version-specific link. A typed name is not identity verification.
