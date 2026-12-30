@@ -1,0 +1,55 @@
+{
+  "request_id": "a3",
+  "base_version": 2,
+  "changes": [
+    {
+      "field": "budget",
+      "status": "pending_review",
+      "value": "Maximum budget of ₹25,000.",
+      "evidence": [
+        {
+          "source": "m2",
+          "quote": "Budget up to ₹25,000."
+        }
+      ],
+      "reason": "The message explicitly states this detail."
+    },
+    {
+      "field": "acceptance",
+      "status": "pending_review",
+      "value": "On mobile, show all prices and make the phone link work.",
+      "evidence": [
+        {
+          "source": "m2",
+          "quote": "On mobile, show all prices and make the phone link work."
+        }
+      ],
+      "reason": "The message explicitly states this detail."
+    },
+    {
+      "field": "content",
+      "status": "pending_review",
+      "value": "Client supplies text, prices and photos.",
+      "evidence": [
+        {
+          "source": "m2",
+          "quote": "I’ll supply text, prices and photos."
+        }
+      ],
+      "reason": "The message explicitly states this detail."
+    },
+    {
+      "field": "style",
+      "status": "pending_review",
+      "value": "Follow the client’s brand guide.",
+      "evidence": [
+        {
+          "source": "m2",
+          "quote": "Use our brand guide."
+        }
+      ],
+      "reason": "The message explicitly states this detail."
+    }
+  ],
+  "warnings": []
+}

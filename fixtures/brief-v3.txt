@@ -1,0 +1,18 @@
+Bakery website | Version 3 | For client review
+
+Scope
+Build Home, Menu and Contact pages. Visitors can view the bakery’s menu and prices.
+
+Exclusions
+The site will not take online orders or process online payments.
+
+Delivery and budget
+Launch by 15 February 2027. The project budget is capped at ₹25,000.
+
+Inputs
+The bakery will provide text, prices and photos. The site will follow the bakery’s brand guide.
+
+Acceptance
+On mobile, verify that all supplied prices appear and the phone link opens the dialler.
+
+Please confirm whether you approve version 3 or tell me what needs to change.

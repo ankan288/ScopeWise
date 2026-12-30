@@ -1,0 +1,9 @@
+{
+  "request_id": "c2",
+  "version": 2,
+  "blockers": [
+    "budget",
+    "acceptance"
+  ],
+  "ready": false
+}

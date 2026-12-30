@@ -1,0 +1,55 @@
+{
+  "request_id": "a1",
+  "base_version": 0,
+  "changes": [
+    {
+      "field": "scope",
+      "status": "pending_review",
+      "value": "Bakery website with an online menu and a contact page.",
+      "evidence": [
+        {
+          "source": "m0",
+          "quote": "I need a modern website for my bakery with an online menu and contact page."
+        }
+      ],
+      "reason": "The message explicitly states this detail."
+    },
+    {
+      "field": "commerce",
+      "status": "unclear",
+      "value": null,
+      "evidence": [
+        {
+          "source": "m0",
+          "quote": "an online menu"
+        }
+      ],
+      "reason": "A menu alone leaves ordering and payment open."
+    },
+    {
+      "field": "deadline",
+      "status": "unclear",
+      "value": null,
+      "evidence": [
+        {
+          "source": "m0",
+          "quote": "Please make it quickly."
+        }
+      ],
+      "reason": "No launch date is specified."
+    },
+    {
+      "field": "style",
+      "status": "unclear",
+      "value": null,
+      "evidence": [
+        {
+          "source": "m0",
+          "quote": "modern"
+        }
+      ],
+      "reason": "The style reference is unclear."
+    }
+  ],
+  "warnings": []
+}

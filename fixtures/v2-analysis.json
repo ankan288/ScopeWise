@@ -1,0 +1,43 @@
+{
+  "request_id": "a2",
+  "base_version": 1,
+  "changes": [
+    {
+      "field": "commerce",
+      "status": "pending_review",
+      "value": "Exclude online ordering and payments.",
+      "evidence": [
+        {
+          "source": "m1",
+          "quote": "No online ordering or payment."
+        }
+      ],
+      "reason": "The message explicitly states this detail."
+    },
+    {
+      "field": "pages",
+      "status": "pending_review",
+      "value": "Home, Menu and Contact only.",
+      "evidence": [
+        {
+          "source": "m1",
+          "quote": "Just Home, Menu and Contact."
+        }
+      ],
+      "reason": "The message explicitly states this detail."
+    },
+    {
+      "field": "deadline",
+      "status": "pending_review",
+      "value": "Launch by 15 February 2027.",
+      "evidence": [
+        {
+          "source": "m1",
+          "quote": "Launch by 15 February 2027."
+        }
+      ],
+      "reason": "The message explicitly states this detail."
+    }
+  ],
+  "warnings": []
+}

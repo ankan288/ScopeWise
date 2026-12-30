@@ -1,0 +1,128 @@
+{
+  "request_id": "a4",
+  "base_version": 3,
+  "messages": [
+    {
+      "id": "m0",
+      "text": "I need a modern website for my bakery with an online menu and contact page. Please make it quickly."
+    },
+    {
+      "id": "m1",
+      "text": "No online ordering or payment. Just Home, Menu and Contact. Launch by 15 February 2027."
+    },
+    {
+      "id": "m2",
+      "text": "Budget up to ₹25,000. On mobile, show all prices and make the phone link work. I’ll supply text, prices and photos. Use our brand guide."
+    },
+    {
+      "id": "m3",
+      "text": "Can we take deposits online?"
+    }
+  ],
+  "current": [
+    {
+      "field": "scope",
+      "priority": "high",
+      "status": "confirmed",
+      "value": "Bakery website with an online menu and a contact page.",
+      "evidence": [
+        {
+          "source": "m0",
+          "quote": "I need a modern website for my bakery with an online menu and contact page."
+        }
+      ],
+      "question": "What kind of site do you need and what should visitors see?"
+    },
+    {
+      "field": "commerce",
+      "priority": "high",
+      "status": "confirmed",
+      "value": "Exclude online ordering and payments.",
+      "evidence": [
+        {
+          "source": "m1",
+          "quote": "No online ordering or payment."
+        }
+      ],
+      "question": "Can visitors order or pay online, including deposits?"
+    },
+    {
+      "field": "pages",
+      "priority": "high",
+      "status": "confirmed",
+      "value": "Home, Menu and Contact only.",
+      "evidence": [
+        {
+          "source": "m1",
+          "quote": "Just Home, Menu and Contact."
+        }
+      ],
+      "question": "Which pages should the quote include?"
+    },
+    {
+      "field": "deadline",
+      "priority": "high",
+      "status": "confirmed",
+      "value": "Launch by 15 February 2027.",
+      "evidence": [
+        {
+          "source": "m1",
+          "quote": "Launch by 15 February 2027."
+        }
+      ],
+      "question": "When must the site go live?"
+    },
+    {
+      "field": "budget",
+      "priority": "high",
+      "status": "confirmed",
+      "value": "Maximum budget of ₹25,000.",
+      "evidence": [
+        {
+          "source": "m2",
+          "quote": "Budget up to ₹25,000."
+        }
+      ],
+      "question": "What is your budget ceiling and currency?"
+    },
+    {
+      "field": "acceptance",
+      "priority": "high",
+      "status": "confirmed",
+      "value": "On mobile, show all prices and make the phone link work.",
+      "evidence": [
+        {
+          "source": "m2",
+          "quote": "On mobile, show all prices and make the phone link work."
+        }
+      ],
+      "question": "What must work for you to accept the site?"
+    },
+    {
+      "field": "content",
+      "priority": "medium",
+      "status": "confirmed",
+      "value": "Client supplies text, prices and photos.",
+      "evidence": [
+        {
+          "source": "m2",
+          "quote": "I’ll supply text, prices and photos."
+        }
+      ],
+      "question": "Who supplies text, prices and photos?"
+    },
+    {
+      "field": "style",
+      "priority": "low",
+      "status": "confirmed",
+      "value": "Follow the client’s brand guide.",
+      "evidence": [
+        {
+          "source": "m2",
+          "quote": "Use our brand guide."
+        }
+      ],
+      "question": "Which design reference should guide the work?"
+    }
+  ]
+}

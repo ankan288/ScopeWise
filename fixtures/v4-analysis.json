@@ -1,0 +1,19 @@
+{
+  "request_id": "a4",
+  "base_version": 3,
+  "changes": [
+    {
+      "field": "commerce",
+      "status": "disputed",
+      "value": null,
+      "evidence": [
+        {
+          "source": "m3",
+          "quote": "Can we take deposits online?"
+        }
+      ],
+      "reason": "A possible deposit changes the previous payment exclusion. Ask for clarification."
+    }
+  ],
+  "warnings": []
+}

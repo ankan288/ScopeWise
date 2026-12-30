@@ -1,0 +1,19 @@
+{
+  "request_id": "a5",
+  "base_version": 4,
+  "changes": [
+    {
+      "field": "commerce",
+      "status": "pending_review",
+      "value": "View-only site. Exclude online ordering, deposits and payments.",
+      "evidence": [
+        {
+          "source": "m4",
+          "quote": "Keep the site view-only. No online ordering, deposits or payments."
+        }
+      ],
+      "reason": "The message explicitly states this detail."
+    }
+  ],
+  "warnings": []
+}

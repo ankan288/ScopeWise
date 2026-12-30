@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: briefready-api
+    runtime: python
+    rootDir: api
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-access-log
+    healthCheckPath: /health
+    envVars:
+      - key: APP_MODE
+        value: live
+      - key: GEMINI_MODEL
+        value: gemini-3-flash-preview
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ALLOWED_ORIGIN
+        sync: false
+      - key: BRIEFREADY_DB_PATH
+        value: /tmp/briefready.db

@@ -1,0 +1,230 @@
+"""An actual Chromium session against the built React app and FastAPI."""
+
+from pathlib import Path
+import os, sys, subprocess, time, urllib.request, socket
+from playwright.sync_api import sync_playwright, expect
+
+root = Path(__file__).resolve().parents[1]
+images = Path(os.environ.get("SCREENSHOTS", root / "test-output"))
+images.mkdir(exist_ok=True)
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+base = f"http://127.0.0.1:{port}"
+proc = subprocess.Popen(
+    [
+        os.getenv("API_PYTHON", sys.executable),
+        "-m",
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(port),
+        "--no-access-log",
+    ],
+    cwd=root / "api",
+    env={**os.environ, "APP_MODE": "fixture"},
+)
+try:
+    for _ in range(200):
+        try:
+            if urllib.request.urlopen(base + "/health", timeout=2).status == 200:
+                break
+        except OSError:
+            time.sleep(0.25)
+    else:
+        raise RuntimeError("API failed to start")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            executable_path=os.environ.get("CHROMIUM_PATH"),
+            args=["--no-sandbox"] if os.environ.get("CI_CONTAINER") else [],
+        )
+        page = browser.new_page(
+            viewport={"width": 1440, "height": 940},
+            permissions=["clipboard-read", "clipboard-write"],
+        )
+        page.set_default_timeout(35000)
+        expect.set_options(timeout=35000)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+
+        def snap(name):
+            page.evaluate("document.fonts.ready")
+            page.screenshot(
+                path=images / (name + ".png"),
+                full_page=True,
+                timeout=95000,
+                animations="disabled",
+            )
+
+        def btn(label):
+            return page.get_by_role("button", name=label, exact=True)
+
+        def click(label):
+            btn(label).click()
+
+        def say(text):
+            expect(page.get_by_text(text, exact=True).last).to_be_visible()
+
+        def review(v, actions, count):
+            if v > 1:
+                click("Add reply")
+                click("Load next reply")
+            click("Analyse request" if v == 1 else "Analyse reply")
+            expect(btn("Save version " + str(v))).to_be_disabled()
+            if v == 1:
+                expect(page.locator("mark").first).to_be_visible()
+                snap("02-review")
+            for action in actions:
+                click(action)
+            page.get_by_role("checkbox").check()
+            click("Save version " + str(v))
+            say(
+                f"Version {v} · "
+                + (
+                    f"{count} open decision" + ("s" if count > 1 else "")
+                    if count
+                    else "Ready for client review"
+                )
+            )
+            print(f"v{v}: blockers={count}", flush=True)
+
+        try:
+            page.goto(base)
+            say("Demo mode")
+            snap("01-intake")
+            click("Analyse request")
+            say("Enter a message or load the bakery example.")
+            click("Load bakery example")
+            review(1, ["Confirm", "Keep open", "Keep open", "Keep open"], 5)
+            snap("03-questions")
+            page.get_by_label("Include Design reference").uncheck()
+            click("Copy questions")
+            copied = page.evaluate("navigator.clipboard.readText()")
+            assert "design reference" not in copied and "currency" in copied
+            click("Brief")
+            expect(btn("Record approval")).to_be_disabled()
+            review(2, ["Confirm"] * 3, 2)
+            review(3, ["Confirm"] * 4, 0)
+            click("Copy brief")
+            assert "₹25,000" in page.evaluate("navigator.clipboard.readText()")
+            click("Record approval")
+            click("Client approved this version")
+            expect(
+                page.get_by_role("heading", name="Version 3 · Approved", exact=True)
+            ).to_be_visible()
+            snap("04-approved")
+            review(4, ["Mark disputed"], 1)
+            snap("05-dispute")
+            click("Brief")
+            expect(btn("Record approval")).to_be_disabled()
+            review(5, ["Confirm"], 0)
+            expect(btn("Record approval")).to_be_enabled()
+            click("History")
+            page.get_by_role("combobox").select_option("2")
+            expect(
+                page.get_by_role("heading", name="Version 3 · Approved", exact=True)
+            ).to_be_visible()
+            page.get_by_role("combobox").select_option("0")
+            expect(
+                page.get_by_role(
+                    "heading", name="Version 1 · Draft · 5 open", exact=True
+                )
+            ).to_be_visible()
+            click("Edit decisions")
+            click("Edit")
+            d = page.get_by_role("dialog")
+            d.get_by_label("Client question").fill("Which website do you need?")
+            d.get_by_role("checkbox").check()
+            click("Apply decision")
+            page.get_by_role("checkbox").check()
+            click("Save version 6")
+            say("Version 6 · Ready for client review")
+            click("Reset")
+            click("Reset session")
+            page.set_viewport_size({"width": 360, "height": 800})
+            snap("06-phone")
+            print("History and reset passed", flush=True)
+            assert page.evaluate("document.documentElement.scrollWidth<=360")
+            msg = "Build a garden centre website. <b>Fictional</b>"
+            page.locator("#message").fill(msg)
+            click("Analyse request")
+            say(
+                "Demo suggestions cover the bakery example only. Review this message manually."
+            )
+            assert page.locator("article b").count() == 0
+            click("Edit")
+            d = page.get_by_role("dialog")
+            d.get_by_label("Status").select_option("confirmed")
+            d.get_by_label("Interpretation").fill("A garden centre website.")
+            d.get_by_label("Exact quote 1").fill("made up")
+            d.get_by_role("checkbox").check()
+            expect(btn("Apply decision")).to_be_disabled()
+            d.get_by_label("Exact quote 1").fill("Build a garden centre website.")
+            d.get_by_role("checkbox").check()
+            click("Apply decision")
+            assert page.evaluate("document.documentElement.scrollWidth<=360")
+            page.get_by_role("checkbox").check()
+            page.route("**/v1/check", lambda r: r.abort())
+            click("Save version 1")
+            expect(page.get_by_role("alert")).to_contain_text("Save again")
+            page.unroute("**/v1/check")
+            click("Save version 1")
+            say("Version 1 · 5 open decisions")
+            page.evaluate(
+                "Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true})"
+            )
+            click("Copy questions")
+            expect(page.get_by_label("Text to copy")).to_have_value(
+                __import__("re").compile("Before I estimate")
+            )
+            click("Close")
+            click("Add reply")
+            page.locator("#message").fill("We sell plants.")
+            page.route("**/v1/analyze", lambda route: route.abort())
+            click("Analyse reply")
+            say("No verified response from the server. Your work is still here.")
+            say("We sell plants.")
+            click("Discard draft")
+            click("Discard")
+            say("Version 1 · 5 open decisions")
+            page.reload()
+            say("Start a new brief")
+            assert page.locator("#message").input_value() == ""
+            page.unroute("**/v1/analyze")
+            page.evaluate("""() => {
+                const original = window.fetch;
+                window.fetch = (url, opts) => {
+                    if (!url.endsWith('/v1/analyze')) return original(url, opts);
+                    const req = JSON.parse(opts.body);
+                    return new Promise(resolve => window.finishLate=()=>resolve(new Response(
+                      JSON.stringify({...req,changes:[],warnings:[]}))));
+                }
+            }""")
+            click("Load bakery example")
+            click("Analyse request")
+            page.wait_for_function("typeof window.finishLate==='function'")
+            click("Reset")
+            click("Reset session")
+            page.evaluate("window.finishLate()")
+            page.wait_for_timeout(200)
+            say("Start a new brief")
+            assert page.locator("#message").input_value() == ""
+            assert not errors, errors
+            print(
+                "PASS | browser journey, clipboard, history, conflict, manual, mobile, outage, refresh",
+                flush=True,
+            )
+        except Exception:
+            print("JS errors", errors, flush=True)
+            print(page.locator("body").inner_text()[:1500], flush=True)
+            import traceback
+
+            traceback.print_exc()
+            raise
+        finally:
+            browser.close()
+finally:
+    proc.terminate()
+    proc.wait(timeout=20)

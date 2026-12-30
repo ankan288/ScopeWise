@@ -1,0 +1,112 @@
+# BriefReady • Team Olympus
+
+A local, single-tab web app for a freelancer reviewing a fictional website request. It highlights source passages, tracks scope changes and builds a brief for external review. Each version needs its own sign-off. No login or database is required.
+
+![BriefReady intake](evidence/screens/01-intake.png)
+
+## Start on Windows
+
+1. Extract the complete ZIP into a writable folder. Use Python 3.12 with pip.
+2. Double-click **Start_BriefReady.bat**. The launcher creates a project-local virtual environment and installs the pinned dependencies on first run. Initial setup needs internet. No Node.js installation or Gemini key is needed for the bundled demo.
+3. The browser should open automatically. If it does not, open the local address printed in the terminal. Keep that window open. Press Ctrl+C to stop the service.
+
+On Linux or macOS, run `python3.12 start.py` from the extracted folder. If you prefer a manual start, use the instructions below. Do not open web/dist/index.html directly. FastAPI serves both the compiled UI and the API. It tries port 8000 by default. The local launcher picks an available port if that one is occupied.
+
+**Data handling** — Use fictional English messages. The working conversation and history are held in memory in the current tab. Refreshing or closing the tab discards them. Copy anything you need before leaving. Clipboard contents remain under your operating system’s control. The app does not contact a client, set a fee or authenticate a signature.
+
+## Five-minute walkthrough
+
+1. In **Demo mode**, select **Load bakery example**, then **Analyse request**. Confirm the proposed website scope and use **Keep open** on the three unclear items. Inspect the full message, check the acknowledgement and save version 1.
+2. Five high-priority decisions remain. Two more optional questions concern content and design. Select the questions to copy. Choose **Add reply → Load next reply → Analyse reply**. Review each proposed change, check the acknowledgement and save. Two blockers remain.
+3. Load the next reply in the same way. Confirm the four changes after checking the quotes. Version 3 is ready for review. Copy the brief. For the fictional exercise, simulate external sign-off and use **Record approval**.
+4. Add the next message about deposits. Compare the previous exclusion and the new question. Choose **Mark disputed** and save. The updated version has one blocker. It cannot be marked approved.
+5. Review and save the final clarification. Version 5 has no blockers and requires fresh sign-off. In **History**, switch between v3, v4 and v5. The original approval remains attached to v3.
+
+The sample path expects the provided conversation and corresponding reviewed values. An unrelated message, modified source or incompatible prior fact opens manual review. The top badge identifies the configured mode. A visible notice explains any manual fallback.
+
+## Use a different request
+
+For a manual entry choose the relevant decision, select **Edit**, set the status, type the interpretation and highlight the exact words in the full source or paste a matching quote. A confirmed decision requires a source and an explicit acknowledgement. Disputes require two distinct passages. You can also revise question wording, change optional priorities within their floors and copy a draft even when checks are temporarily unavailable. Use **Edit decisions** on a saved snapshot to create an edit-only revision.
+
+## Enable Gemini
+
+Copy `api/.env.example` to `api/.env`. Set the following values locally and restart the service. Existing environment variables take precedence. Never commit this file or use a browser-prefixed variable for the key.
+
+```dotenv
+APP_MODE=live
+GEMINI_API_KEY=your_server_side_key
+GEMINI_MODEL=gemini-3.8-flash
+```
+
+Use a model accessible to your Google account that supports structured JSON output. The default model ID is configurable. Live mode sends the fictional conversation, catalog and current decisions to Google. A second request checks candidate meanings against the source. Exact matching, validation and readiness run in Python. A failed call leaves the previous version intact. The live badge reports configuration only. To confirm provider access, use the optional smoke test below. Requests may consume provider quota.
+
+| APP_MODE | Behaviour |
+|---|---|
+| fixture | Default. Guided bakery suggestions from checked-in JSON. Other inputs use manual review. |
+| manual | No model calls. The user enters decisions and confirms their evidence. |
+| live | Gemini suggestions. Manual recovery on a provider error or missing key. |
+
+## Run from source
+
+With a Python 3.12 virtual environment activated, start from the project root.
+
+```sh
+python -m pip install -r api/requirements.txt
+cd api
+python -m pytest -q
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+The prebuilt app is served at [localhost](http://127.0.0.1:8000). Interactive [API docs](http://127.0.0.1:8000/docs) are available. For live reload of the frontend, use another terminal with Node.js 24 from the project root.
+
+```sh
+cd web
+npm ci
+npm run test:ci
+npm run dev
+```
+
+Vite proxies /health and /v1 to the local API. To update the bundled app, run `npm run build` inside web/ and restart FastAPI. For separate hosts, set VITE_API_BASE_URL at build time and set the backend ALLOWED_ORIGIN to the exact UI origin. Production keys belong only on the server.
+
+## Browser and live verification
+
+From the root with Python dependencies installed, the browser test starts a separate loopback server in fixture mode. It drives Chromium and writes screenshots into test-output/. It never sends requests to Gemini.
+
+```sh
+python -m pip install playwright==1.62.0
+python -m playwright install chromium
+python tests/browser.py
+python tests/additional.py
+```
+
+To use an existing Chromium installation, set CHROMIUM_PATH to its executable. The optional command below sends a fictional request to the configured Gemini service and requires live mode and a funded or otherwise eligible provider key. It checks the provider path only. A human must still review the output.
+
+```sh
+python tests/live_smoke.py
+```
+
+## Optional container
+
+```sh
+docker build -t briefready:0.1.0 .
+docker run --rm -p 127.0.0.1:8000:8000 briefready:0.1.0
+```
+
+Pass `--env-file api/.env` before the image name to choose a mode. The container uses one service with the UI bundled. The deployment recipe is supplied for convenience. The tested path is the local Python service. Before allowing public live access, add authentication, enforce per-user quotas and configure billing limits. The built-in live analysis throttle is per process.
+
+## Project map
+
+| Path | Purpose |
+|---|---|
+| [api/app](api/app) | Strict Pydantic models, stateless endpoints, provider and readiness rules |
+| [web/src](web/src) | React workspace, editor, version handling, copy and manual recovery |
+| [web/dist](web/dist) | Compiled frontend served directly by FastAPI |
+| [contracts](contracts), [prompts](prompts), [fixtures](fixtures) | Design contract, live system instructions and five fictional revisions |
+| [Release checks](evidence/TESTS.md) | Results, limitations and browser screenshots |
+| [Build guide](BriefReady_Build_Guide.pdf) | Original planning document. The live source and this README describe the implemented release. |
+| [Planning index](PLANNING.md) | Original design documents and feedback forms |
+| [Third-party notices](THIRD_PARTY.md) | UI library and font notices |
+
+## Limitations
+
+The app supports one English website conversation of up to ten messages with 4,000 characters per message and 16,000 overall. The backend rejects requests above 128 KiB. A missing source or failed meaning check cannot become a model-confirmed item. A human can still enter an incorrect interpretation in manual review. Screenshots show simulated client exchanges. No participant feedback, verified individual contributions, public repository or hosting is claimed.

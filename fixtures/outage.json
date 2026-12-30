@@ -1,0 +1,5 @@
+{
+  "code": "analysis_unavailable",
+  "message": "Analysis failed. Your last draft is unchanged. Review the message manually.",
+  "retryable": true
+}

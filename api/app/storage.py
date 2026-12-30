@@ -1,0 +1,307 @@
+"""SQLite persistence for projects and client approval portal tokens."""
+
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import secrets
+import sqlite3
+
+from .contracts import ROOT
+
+
+def db_path() -> Path:
+    custom = os.getenv("BRIEFREADY_DB_PATH")
+    return Path(custom) if custom else ROOT / "api/briefready.db"
+
+
+def _connect() -> sqlite3.Connection:
+    path = db_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS projects (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            client_name TEXT NOT NULL DEFAULT '',
+            client_email TEXT NOT NULL DEFAULT '',
+            data_json TEXT NOT NULL,
+            score INTEGER NOT NULL,
+            ready INTEGER NOT NULL,
+            version INTEGER NOT NULL,
+            approved_version INTEGER,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(projects)").fetchall()}
+    if "client_name" not in cols:
+        conn.execute("ALTER TABLE projects ADD COLUMN client_name TEXT NOT NULL DEFAULT ''")
+    if "client_email" not in cols:
+        conn.execute("ALTER TABLE projects ADD COLUMN client_email TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS portals (
+            token TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            version INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            client_name TEXT,
+            comment TEXT,
+            responded_at TEXT
+        )
+        """
+    )
+    conn.commit()
+    return conn
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def list_projects() -> dict:
+    with _connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT p.id, p.title, p.client_name, p.client_email, p.score, p.ready,
+                   p.version, p.approved_version, p.updated_at,
+                   (SELECT COUNT(*) FROM portals pt WHERE pt.project_id = p.id AND pt.status = 'pending') AS pending_approvals
+            FROM projects p
+            ORDER BY p.updated_at DESC
+            """
+        ).fetchall()
+        pending = conn.execute(
+            """
+            SELECT pt.token, pt.project_id, pt.version, pt.created_at,
+                   p.title AS project_title, p.client_name, p.client_email
+            FROM portals pt
+            JOIN projects p ON p.id = pt.project_id
+            WHERE pt.status = 'pending'
+            ORDER BY pt.created_at DESC
+            """
+        ).fetchall()
+    return {
+        "projects": [
+            {
+                "id": r["id"],
+                "title": r["title"],
+                "client_name": r["client_name"] or "",
+                "client_email": r["client_email"] or "",
+                "score": r["score"],
+                "ready": bool(r["ready"]),
+                "version": r["version"],
+                "approved_version": r["approved_version"],
+                "pending_approvals": r["pending_approvals"],
+                "updated_at": r["updated_at"],
+            }
+            for r in rows
+        ],
+        "pending_approvals": [dict(p) for p in pending],
+    }
+
+
+def get_project(project_id: str) -> dict | None:
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT * FROM projects WHERE id = ?", (project_id,)
+        ).fetchone()
+        if not row:
+            return None
+        portals = conn.execute(
+            """
+            SELECT token, version, created_at, status, client_name, comment, responded_at
+            FROM portals
+            WHERE project_id = ?
+            ORDER BY created_at DESC
+            """,
+            (project_id,),
+        ).fetchall()
+    data = json.loads(row["data_json"])
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "client_name": row["client_name"] or "",
+        "client_email": row["client_email"] or "",
+        "score": row["score"],
+        "ready": bool(row["ready"]),
+        "version": row["version"],
+        "approved_version": row["approved_version"],
+        "updated_at": row["updated_at"],
+        "history": data.get("history", []),
+        "portals": [dict(p) for p in portals],
+    }
+
+
+def save_project(
+    project_id: str,
+    title: str,
+    history: list[dict],
+    score: int,
+    ready: bool,
+    version: int,
+    approved_version: int | None,
+    client_name: str = "",
+    client_email: str = "",
+) -> dict:
+    updated_at = _now()
+    payload = json.dumps({"history": history}, ensure_ascii=False)
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO projects (id, title, client_name, client_email, data_json, score, ready, version, approved_version, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                title = excluded.title,
+                client_name = excluded.client_name,
+                client_email = excluded.client_email,
+                data_json = excluded.data_json,
+                score = excluded.score,
+                ready = excluded.ready,
+                version = excluded.version,
+                approved_version = excluded.approved_version,
+                updated_at = excluded.updated_at
+            """,
+            (
+                project_id,
+                title,
+                client_name.strip(),
+                client_email.strip(),
+                payload,
+                score,
+                int(ready),
+                version,
+                approved_version,
+                updated_at,
+            ),
+        )
+        conn.commit()
+    return {
+        "id": project_id,
+        "title": title,
+        "client_name": client_name.strip(),
+        "client_email": client_email.strip(),
+        "score": score,
+        "ready": ready,
+        "version": version,
+        "approved_version": approved_version,
+        "updated_at": updated_at,
+    }
+
+
+def delete_project(project_id: str) -> bool:
+    with _connect() as conn:
+        conn.execute("DELETE FROM portals WHERE project_id = ?", (project_id,))
+        cur = conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+        conn.commit()
+        return cur.rowcount > 0
+
+
+def create_portal(project_id: str, version: int) -> dict | None:
+    proj = get_project(project_id)
+    if not proj:
+        return None
+    if not any(s.get("version") == version for s in proj["history"]):
+        return None
+    token = secrets.token_urlsafe(12)
+    created_at = _now()
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO portals (token, project_id, version, created_at, status)
+            VALUES (?, ?, ?, ?, 'pending')
+            """,
+            (token, project_id, version, created_at),
+        )
+        conn.commit()
+    return {
+        "token": token,
+        "project_id": project_id,
+        "version": version,
+        "created_at": created_at,
+        "status": "pending",
+    }
+
+
+def get_portal(token: str) -> dict | None:
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT * FROM portals WHERE token = ?", (token,)
+        ).fetchone()
+    if not row:
+        return None
+    proj = get_project(row["project_id"])
+    if not proj:
+        return None
+    snapshot = next(
+        (s for s in proj["history"] if s.get("version") == row["version"]), None
+    )
+    if not snapshot:
+        return None
+    return {
+        "token": row["token"],
+        "project_id": row["project_id"],
+        "title": proj["title"],
+        "version": row["version"],
+        "status": row["status"],
+        "client_name": row["client_name"],
+        "comment": row["comment"],
+        "created_at": row["created_at"],
+        "responded_at": row["responded_at"],
+        "snapshot": snapshot,
+    }
+
+
+def respond_portal(
+    token: str, action: str, client_name: str, comment: str
+) -> dict | None:
+    responded_at = _now()
+    status = "approved" if action == "approve" else "changes_requested"
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT * FROM portals WHERE token = ?", (token,)
+        ).fetchone()
+        if not row:
+            return None
+        proj_row = conn.execute(
+            "SELECT * FROM projects WHERE id = ?", (row["project_id"],)
+        ).fetchone()
+        if not proj_row:
+            return None
+        conn.execute(
+            """
+            UPDATE portals
+            SET status = ?, client_name = ?, comment = ?, responded_at = ?
+            WHERE token = ?
+            """,
+            (status, client_name.strip(), comment.strip(), responded_at, token),
+        )
+        data = json.loads(proj_row["data_json"])
+        history = data.get("history", [])
+        approved_version = proj_row["approved_version"]
+        if action == "approve":
+            for snap in history:
+                if snap.get("version") == row["version"]:
+                    snap["approved"] = responded_at
+                    snap["approvedBy"] = client_name.strip()
+                    if comment.strip():
+                        snap["approvalComment"] = comment.strip()
+                    approved_version = row["version"]
+        conn.execute(
+            """
+            UPDATE projects
+            SET data_json = ?, approved_version = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                json.dumps({"history": history}, ensure_ascii=False),
+                approved_version,
+                responded_at,
+                row["project_id"],
+            ),
+        )
+        conn.commit()
+    return get_portal(token)

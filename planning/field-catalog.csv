@@ -1,0 +1,9 @@
+﻿field,minimum_priority,default_question,confirmation_rule
+scope,high,What kind of site do you need and what should visitors see?,A defined site purpose and core deliverable.
+commerce,high,"Can visitors order or pay online, including deposits?",Both ordering and payment are addressed. Record exclusions explicitly.
+pages,high,Which pages should the quote include?,A complete list. A passing mention of one page is insufficient.
+deadline,high,When must the site go live?,An unambiguous date or an explicit statement of no fixed deadline.
+budget,high,What is your budget ceiling and currency?,"A stated cap or range with currency, or explicit agreement to quote first."
+acceptance,high,What must work for you to accept the site?,At least one observable check and the agreed context.
+content,medium,"Who supplies text, prices and photos?",An identified owner for the relevant material.
+style,low,Which design reference should guide the work?,A named reference or explicit creative discretion.

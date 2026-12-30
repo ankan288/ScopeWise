@@ -1,0 +1,11 @@
+{
+  "request_id": "a1",
+  "base_version": 0,
+  "messages": [
+    {
+      "id": "m0",
+      "text": "I need a modern website for my bakery with an online menu and contact page. Please make it quickly."
+    }
+  ],
+  "current": []
+}

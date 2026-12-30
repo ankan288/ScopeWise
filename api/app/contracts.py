@@ -1,0 +1,241 @@
+"""Wire models and cross-field invariants for stateless review."""
+
+from typing import Annotated, Literal
+from pathlib import Path
+import csv
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+ROOT = Path(__file__).resolve().parents[2]
+with (ROOT / "planning/field-catalog.csv").open(encoding="utf-8-sig") as f:
+    CATALOG = {r["field"]: r for r in csv.DictReader(f)}
+
+Key = Literal[
+    "scope", "commerce", "pages", "deadline", "budget", "acceptance", "content", "style"
+]
+Priority = Literal["low", "medium", "high"]
+PRIORITIES = ["low", "medium", "high"]
+MsgID = Annotated[str, StringConstraints(pattern=r"^m[0-9]$")]
+Text = Annotated[str, StringConstraints(max_length=240, pattern=r"\S")]
+Claim = Annotated[str, StringConstraints(max_length=400, pattern=r"\S")]
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+
+class Source(Model):
+    id: MsgID
+    text: str = Field(max_length=4000, pattern=r"\S")
+
+
+class Evidence(Model):
+    source: MsgID
+    quote: str = Field(max_length=500, pattern=r"\S")
+
+
+class Decision(Model):
+    field: Key
+    priority: Priority
+    status: Literal["confirmed", "unclear", "missing", "disputed"]
+    value: Claim | None
+    question: Text
+    evidence: list[Evidence] = Field(max_length=4)
+
+    @model_validator(mode="after")
+    def valid_state(self):
+        floor = CATALOG[self.field]["minimum_priority"]
+        if PRIORITIES.index(self.priority) < PRIORITIES.index(floor):
+            raise ValueError("priority floor")
+        if (self.status == "confirmed") != (self.value is not None):
+            raise ValueError("unreviewed value")
+        if self.status == "confirmed" and not self.evidence:
+            raise ValueError("confirmation needs evidence")
+        if self.status == "missing" and self.evidence:
+            raise ValueError("missing field cannot cite evidence")
+        if (
+            self.status == "disputed"
+            and len({(e.source, e.quote) for e in self.evidence}) < 2
+        ):
+            raise ValueError("dispute requires two passages")
+        return self
+
+
+def validate_rows(rows, messages):
+    if len(rows) != len(CATALOG) or {r.field for r in rows} != set(CATALOG):
+        raise ValueError("expected eight distinct decisions")
+    source = {m.id: m.text for m in messages}
+    for d in rows:
+        if any(e.quote not in source.get(e.source, "") for e in d.evidence):
+            raise ValueError("quote mismatch")
+
+
+class Context(Model):
+    request_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")
+    messages: list[Source] = Field(min_length=1, max_length=10)
+
+    @model_validator(mode="after")
+    def history(self):
+        if sum(len(m.text) for m in self.messages) > 16000:
+            raise ValueError("conversation too long")
+        if any(m.id != f"m{i}" for i, m in enumerate(self.messages)):
+            raise ValueError("invalid chronology")
+        return self
+
+
+class Analyze(Context):
+    base_version: int = Field(ge=0)
+    current: list[Decision] = Field(max_length=8)
+
+    @model_validator(mode="after")
+    def valid_context(self):
+        if self.base_version == 0:
+            if self.current or len(self.messages) != 1:
+                raise ValueError("invalid intake")
+        else:
+            if len(self.messages) < 2 or self.base_version < len(self.messages) - 1:
+                raise ValueError("invalid reply")
+            validate_rows(self.current, self.messages[:-1])
+        return self
+
+
+class Check(Context):
+    version: int = Field(ge=1)
+    decisions: list[Decision] = Field(min_length=8, max_length=8)
+
+    @model_validator(mode="after")
+    def valid_decisions(self):
+        if self.version < len(self.messages):
+            raise ValueError("invalid version")
+        validate_rows(self.decisions, self.messages)
+        return self
+
+
+class Readiness(Model):
+    version: int
+    request_id: str
+    ready: bool
+    blockers: list[Key]
+
+
+def readiness(data: Check):
+    blockers = [
+        d.field
+        for d in data.decisions
+        if d.status == "disputed" or (d.priority == "high" and d.status != "confirmed")
+    ]
+    return Readiness(
+        request_id=data.request_id,
+        version=data.version,
+        ready=not blockers,
+        blockers=blockers,
+    )
+
+
+class Change(Model):
+    field: Key
+    status: Literal["pending_review", "unclear", "disputed"]
+    value: Claim | None
+    evidence: list[Evidence] = Field(min_length=1, max_length=4)
+    reason: Text
+
+    @model_validator(mode="after")
+    def pending_only(self):
+        if (self.status == "pending_review") != (self.value is not None):
+            raise ValueError("unexpected claim")
+        return self
+
+
+class WarningItem(Model):
+    field: Key
+    code: Literal["quote_mismatch", "unsupported", "ambiguous_source"]
+
+
+class Analysis(Model):
+    request_id: str
+    base_version: int
+    changes: list[Change] = Field(max_length=8)
+    warnings: list[WarningItem] = Field(max_length=8)
+
+
+class Candidate(Model):
+    field: Key
+    claim: Claim | None
+    evidence: list[Evidence] = Field(min_length=1, max_length=4)
+
+
+class Extraction(Model):
+    candidates: list[Candidate] = Field(max_length=8)
+
+
+class Verdict(Model):
+    field: Key
+    verdict: Literal["supported", "unclear", "unsupported", "disputed"]
+    reason: Text
+
+
+class Verification(Model):
+    verdicts: list[Verdict] = Field(max_length=8)
+
+
+WEIGHTS = {"high": 3, "medium": 2, "low": 1}
+
+
+def readiness_score(decisions: list[Decision]) -> dict:
+    total = sum(WEIGHTS[d.priority] for d in decisions)
+    earned = 0.0
+    disputes = 0
+    for d in decisions:
+        w = WEIGHTS[d.priority]
+        if d.status == "confirmed":
+            earned += w
+        elif d.status == "unclear":
+            earned += 0.25 * w
+        elif d.status == "disputed":
+            disputes += 1
+    raw = round((earned / total) * 100) if total else 0
+    penalty = disputes * 15
+    score = max(0, min(100, raw - penalty))
+    return {
+        "score": score,
+        "confirmed": sum(1 for d in decisions if d.status == "confirmed"),
+        "unclear": sum(1 for d in decisions if d.status == "unclear"),
+        "missing": sum(1 for d in decisions if d.status == "missing"),
+        "disputed": disputes,
+    }
+
+
+class ScopeCreepItem(Model):
+    field: Key
+    severity: Literal["low", "medium", "high"]
+    summary: Text
+    impact: Text
+    evidence: Evidence
+
+
+class ScopeCreepRequest(Context):
+    current: list[Decision] = Field(min_length=8, max_length=8)
+
+
+class ScopeCreepResponse(Model):
+    request_id: str
+    alerts: list[ScopeCreepItem] = Field(max_length=8)
+    mode: Literal["live", "heuristic"]
+
+
+class ProjectSave(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")
+    title: str = Field(min_length=1, max_length=120)
+    client_name: str = Field(default="", max_length=120)
+    client_email: str = Field(default="", max_length=160)
+    history: list[dict] = Field(min_length=1, max_length=30)
+
+
+class PortalCreate(Model):
+    version: int = Field(ge=1)
+
+
+class PortalRespond(Model):
+    action: Literal["approve", "request_changes"]
+    client_name: str = Field(min_length=1, max_length=120, pattern=r"\S")
+    comment: str = Field(default="", max_length=2000)

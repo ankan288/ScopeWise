@@ -1,0 +1,255 @@
+import catalog from './catalog.json'
+export const labels = {
+  scope: 'Website scope',
+  commerce: 'Orders & payments',
+  pages: 'Page list',
+  deadline: 'Launch date',
+  budget: 'Budget',
+  acceptance: 'Acceptance criteria',
+  content: 'Content owner',
+  style: 'Design reference',
+}
+export type Key = keyof typeof labels
+export type Priority = 'high' | 'medium' | 'low'
+export type Message = { id: string; text: string }
+export type Quote = { source: string; quote: string }
+export type Status = 'missing' | 'confirmed' | 'unclear' | 'disputed'
+export type Row = {
+  field: Key
+  priority: Priority
+  question: string
+  status: Status
+  value: string | null
+  evidence: Quote[]
+}
+export type Change = {
+  field: Key
+  status: 'pending_review' | 'disputed' | 'unclear'
+  value: string | null
+  evidence: Quote[]
+  reason: string
+}
+export type Output = {
+  request_id: string
+  base_version: number
+  changes: Change[]
+  warnings: { field: Key; code: string }[]
+}
+export type Snapshot = {
+  messages: Message[]
+  decisions: Row[]
+  version: number
+  blockers: Key[]
+  ready: boolean
+  approved?: string
+  approvedBy?: string
+  approvalComment?: string
+}
+export type ScopeCreepAlert = {
+  field: Key
+  severity: 'low' | 'medium' | 'high'
+  summary: string
+  impact: string
+  evidence: Quote
+}
+export type ProjectSummary = {
+  id: string
+  title: string
+  client_name: string
+  client_email: string
+  score: number
+  ready: boolean
+  version: number
+  approved_version: number | null
+  pending_approvals?: number
+  updated_at: string
+}
+export type PendingApproval = {
+  token: string
+  project_id: string
+  project_title: string
+  client_name: string
+  client_email: string
+  version: number
+  created_at: string
+}
+export type PortalData = {
+  token: string
+  project_id: string
+  title: string
+  version: number
+  status: 'pending' | 'approved' | 'changes_requested'
+  client_name?: string
+  comment?: string
+  created_at: string
+  responded_at?: string
+  snapshot: Snapshot
+}
+export type Stage = {
+  messages: Message[]
+  rows: Row[]
+  suggestions: Change[]
+  warnings: Output['warnings']
+  scopeCreep?: ScopeCreepAlert[]
+  notice: string
+  checked: boolean
+  editOnly: boolean
+}
+export const demo = catalog.sample
+export const rules = catalog.catalog
+export const priorities: Priority[] = ['high', 'medium', 'low']
+export const blank = (): Row[] =>
+  rules.map((r) => ({
+    field: r.field as Key,
+    priority: r.minimum_priority as Priority,
+    question: r.default_question,
+    status: 'missing',
+    value: null,
+    evidence: [],
+  }))
+export function openQuestions(rows: Row[]) {
+  return rows
+    .filter((r) => r.status !== 'confirmed')
+    .sort(
+      (a, b) => priorities.indexOf(a.priority) - priorities.indexOf(b.priority),
+    )
+}
+export function questionList(rows: Row[], skip: Key[] = []) {
+  const selected = [
+    ...new Set(
+      openQuestions(rows)
+        .filter((r) => !skip.includes(r.field))
+        .map((r) => r.question.trim()),
+    ),
+  ]
+  return selected.length
+    ? 'Before I estimate the website, could you clarify these points?\n\n' +
+        selected.map((s, i) => i + 1 + '. ' + s).join('\n')
+    : ''
+}
+export function merged(...groups: Quote[][]) {
+  return groups
+    .flat()
+    .filter(
+      (q, i, all) =>
+        all.findIndex((x) => x.source === q.source && x.quote === q.quote) ===
+        i,
+    )
+}
+export function evidenceOK(q: Quote, messages: Message[]) {
+  return (
+    q.quote.trim() !== '' &&
+    [...q.quote].length <= 500 &&
+    messages.some((m) => m.id === q.source && m.text.includes(q.quote))
+  )
+}
+export function resolve(stage: Stage, row: Row): Stage {
+  return {
+    ...stage,
+    rows: stage.rows.map((r) => (r.field === row.field ? row : r)),
+    suggestions: stage.suggestions.filter((c) => c.field !== row.field),
+    checked: false,
+  }
+}
+export function status(s: Snapshot) {
+  return s.approved
+    ? 'Approved'
+    : s.ready
+      ? 'For client review'
+      : 'Draft · ' + s.blockers.length + ' open'
+}
+export function formatBrief(s: Snapshot, title: string, unverified = false) {
+  const values = (...fields: Key[]) =>
+    fields
+      .map(
+        (f) =>
+          s.decisions.find((r) => r.field === f && r.status === 'confirmed')
+            ?.value,
+      )
+      .filter(Boolean)
+      .join(' ')
+  const payment = values('commerce')
+  const lines = [
+    title +
+      ' | Version ' +
+      s.version +
+      ' | ' +
+      (unverified ? 'Unverified draft' : status(s)),
+  ]
+  const add = (label: string, text: string) =>
+    lines.push(label + '\n' + (text || 'Awaiting clarification.'))
+  add('Scope', values('scope', 'pages'))
+  add('Orders, payments & exclusions', payment)
+  add('Delivery and budget', values('deadline', 'budget'))
+  add('Inputs and design', values('content', 'style'))
+  add('Acceptance', values('acceptance'))
+  const open = openQuestions(s.decisions)
+  if (open.length)
+    add('Open questions', open.map((r) => '• ' + r.question).join('\n'))
+  if (s.approved && !unverified)
+    lines.push(
+      'External approval recorded ' +
+        new Date(s.approved).toLocaleString() +
+        '.',
+    )
+  else if (s.ready && !unverified)
+    lines.push(
+      'Please confirm whether you approve version ' +
+        s.version +
+        ' or tell me what needs to change.',
+    )
+  return lines.join('\n\n')
+}
+export function nextSample(messages: Message[]) {
+  return messages.every((m, i) => demo[i]?.text === m.text)
+    ? demo[messages.length]?.text
+    : undefined
+}
+const weights: Record<Priority, number> = { high: 3, medium: 2, low: 1 }
+export function readinessScore(rows: Row[]) {
+  const total = rows.reduce((n, r) => n + weights[r.priority], 0)
+  let earned = 0
+  let disputed = 0
+  for (const r of rows) {
+    const w = weights[r.priority]
+    if (r.status === 'confirmed') earned += w
+    else if (r.status === 'unclear') earned += 0.25 * w
+    else if (r.status === 'disputed') disputed += 1
+  }
+  const raw = total ? Math.round((earned / total) * 100) : 0
+  const score = Math.max(0, Math.min(100, raw - disputed * 15))
+  return {
+    score,
+    confirmed: rows.filter((r) => r.status === 'confirmed').length,
+    unclear: rows.filter((r) => r.status === 'unclear').length,
+    missing: rows.filter((r) => r.status === 'missing').length,
+    disputed,
+  }
+}
+export function compareSnapshots(base: Snapshot, target: Snapshot) {
+  const baseScore = readinessScore(base.decisions).score
+  const targetScore = readinessScore(target.decisions).score
+  const diffs = rules.map((r) => {
+    const key = r.field as Key
+    const oldRow = base.decisions.find((d) => d.field === key)!
+    const newRow = target.decisions.find((d) => d.field === key)!
+    const changed =
+      oldRow.status !== newRow.status ||
+      oldRow.value !== newRow.value ||
+      oldRow.priority !== newRow.priority ||
+      JSON.stringify(oldRow.evidence) !== JSON.stringify(newRow.evidence)
+    return {
+      field: key,
+      label: labels[key],
+      oldRow,
+      newRow,
+      changed,
+    }
+  })
+  return {
+    scoreDelta: targetScore - baseScore,
+    blockerDelta: target.blockers.length - base.blockers.length,
+    newMessages: target.messages.slice(base.messages.length),
+    diffs,
+  }
+}

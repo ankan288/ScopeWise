@@ -1,0 +1,12 @@
+{
+  "request_id": "c1",
+  "version": 1,
+  "blockers": [
+    "commerce",
+    "pages",
+    "deadline",
+    "budget",
+    "acceptance"
+  ],
+  "ready": false
+}

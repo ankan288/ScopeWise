@@ -1,0 +1,105 @@
+{
+  "request_id": "c2",
+  "version": 2,
+  "messages": [
+    {
+      "id": "m0",
+      "text": "I need a modern website for my bakery with an online menu and contact page. Please make it quickly."
+    },
+    {
+      "id": "m1",
+      "text": "No online ordering or payment. Just Home, Menu and Contact. Launch by 15 February 2027."
+    }
+  ],
+  "decisions": [
+    {
+      "field": "scope",
+      "priority": "high",
+      "status": "confirmed",
+      "value": "Bakery website with an online menu and a contact page.",
+      "evidence": [
+        {
+          "source": "m0",
+          "quote": "I need a modern website for my bakery with an online menu and contact page."
+        }
+      ],
+      "question": "What kind of site do you need and what should visitors see?"
+    },
+    {
+      "field": "commerce",
+      "priority": "high",
+      "status": "confirmed",
+      "value": "Exclude online ordering and payments.",
+      "evidence": [
+        {
+          "source": "m1",
+          "quote": "No online ordering or payment."
+        }
+      ],
+      "question": "Can visitors order or pay online, including deposits?"
+    },
+    {
+      "field": "pages",
+      "priority": "high",
+      "status": "confirmed",
+      "value": "Home, Menu and Contact only.",
+      "evidence": [
+        {
+          "source": "m1",
+          "quote": "Just Home, Menu and Contact."
+        }
+      ],
+      "question": "Which pages should the quote include?"
+    },
+    {
+      "field": "deadline",
+      "priority": "high",
+      "status": "confirmed",
+      "value": "Launch by 15 February 2027.",
+      "evidence": [
+        {
+          "source": "m1",
+          "quote": "Launch by 15 February 2027."
+        }
+      ],
+      "question": "When must the site go live?"
+    },
+    {
+      "field": "budget",
+      "priority": "high",
+      "status": "missing",
+      "value": null,
+      "evidence": [],
+      "question": "What is your budget ceiling and currency?"
+    },
+    {
+      "field": "acceptance",
+      "priority": "high",
+      "status": "missing",
+      "value": null,
+      "evidence": [],
+      "question": "What must work for you to accept the site?"
+    },
+    {
+      "field": "content",
+      "priority": "medium",
+      "status": "missing",
+      "value": null,
+      "evidence": [],
+      "question": "Who supplies text, prices and photos?"
+    },
+    {
+      "field": "style",
+      "priority": "low",
+      "status": "unclear",
+      "value": null,
+      "evidence": [
+        {
+          "source": "m0",
+          "quote": "modern"
+        }
+      ],
+      "question": "Which design reference should guide the work?"
+    }
+  ]
+}
