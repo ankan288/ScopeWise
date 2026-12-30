@@ -518,8 +518,8 @@ def register_user(full_name: str, email: str, password: str) -> dict:
         ).fetchone()
         if existing:
             raise Conflict("An account with this email already exists.")
-        count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-        role = "owner" if count == 0 else "editor"
+        # Public signup never grants role-management privileges.
+        role = "editor"
         conn.execute(
             "INSERT INTO users (id, full_name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
             (user_id, clean_name, clean_email, pw_hash, role, created_at),

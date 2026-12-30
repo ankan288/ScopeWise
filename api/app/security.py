@@ -13,7 +13,7 @@ Role = Literal["owner", "editor", "viewer"]
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {
     "owner": {"read", "write", "analyze", "portal", "delete", "admin"},
-    "editor": {"read", "write", "analyze", "portal"},
+    "editor": {"read", "write", "analyze", "portal", "delete"},
     "viewer": {"read"},
 }
 

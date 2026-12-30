@@ -520,6 +520,9 @@ def test_owner_reminder_only_once(monkeypatch):
 
 
 @pytest.mark.parametrize("reply, expected", [
+    ("We don't need checkout", []),
+    ("No need to rush", []),
+    ("make an Android app", ["scope"]),
     ("Can you add online payment?", ["commerce"]),
     ("We don't need checkout or a cart.", []),
     ("No need to rush, next week is not necessary.", []),

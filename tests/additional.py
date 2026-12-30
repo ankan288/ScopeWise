@@ -171,8 +171,25 @@ try:
             click("Edit project and client details")
             expect(dialog.get_by_label("Project name")).to_have_value("Bakery website")
             dialog.get_by_label("Client name").fill("Asha Rao")
+            dialog.get_by_label("Client email").fill("asha@example.org")
             click("Save details")
             expect(dialog).to_have_count(0)
+
+            # Follow the dashboard link without launching an external email client.
+            from urllib.parse import unquote
+            click("Client portal")
+            pending = page.get_by_label("Approval link").input_value()
+            click("Close")
+            click("Projects")
+            reminder = page.get_by_role("link", name="Draft reminder")
+            href = unquote(reminder.get_attribute("href"))
+            assert href.startswith("mailto:asha@example.org?") and pending in href
+            page.once("dialog", lambda d: d.accept())
+            click("Revoke link")
+            expect(reminder).to_have_count(0)
+            click("Open")
+            say("Version 3 · Ready for client review")
+            print("Reminder draft and revocation passed", flush=True)
 
             # Each new page below has a separate browser context.
             def respond(action, result, note):
@@ -246,11 +263,37 @@ try:
             page.get_by_label("Search projects or clients").fill("Asha Rao")
             click("Open")
             say("Version 4 · Ready for client review")
+            for phrase, fields in [
+                ("We don't need checkout", []),
+                ("No need to rush", []),
+                ("make an Android app", ["scope"]),
+            ]:
+                click("Add reply")
+                page.locator("#message").fill(phrase)
+                with page.expect_response(lambda r: "/v1/scope-creep" in r.url) as result:
+                    click("Analyse reply")
+                assert [a["field"] for a in result.value.json()["alerts"]] == fields
+                if fields:
+                    expect(page.get_by_role("region", name="Scope creep alerts")).to_contain_text(phrase)
+                else:
+                    expect(page.get_by_role("region", name="Scope creep alerts")).to_have_count(0)
+                click("Discard draft")
+                click("Discard")
+            print("Custom reply alerts passed", flush=True)
+            estimate.click()
+            page.get_by_label("Requested change", exact=True).fill("Add checkout")
+            page.get_by_label("Current total").fill("25000")
+            page.get_by_label("Hourly rate").fill("500")
+            page.get_by_label("Extra hours").fill("4")
+            click("Save change as version 5 for fresh approval")
+            say("Version 5 · Ready for client review")
+            expect(page.locator(".brief").last).to_contain_text("revised total INR 27000")
+            print("Change order saved with fresh approval required", flush=True)
             url = respond(
                 "Request changes", "Changes requested by Asha Rao", "Revise the menu"
             )
             expect(page.locator("body")).to_contain_text("Revise the menu")
-            say("Version 4 · Changes requested")
+            say("Version 5 · Changes requested")
             expect(page.locator("body")).to_contain_text("Revise —")
             expect(btn("Record approval")).to_be_disabled()
             expect(btn("Client portal")).to_have_count(0)

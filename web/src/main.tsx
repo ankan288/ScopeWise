@@ -557,6 +557,24 @@ function App() {
       })
       setActive(out?.changes[0]?.field || 'scope')
       setError('')
+      if (next.length > 1 && current?.decisions) {
+        const endpoint = manual || analysisFailed ? '/v1/scope-creep?rules_only=true' : '/v1/scope-creep'
+        request(endpoint, AbortSignal.timeout(16000), {
+          request_id: globalThis.crypto?.randomUUID?.() || Date.now().toString(),
+          messages: next,
+          current: current.decisions,
+        })
+          .then((sc) => {
+            if (sc?.alerts?.length) {
+              setStage((prev) =>
+                prev?.messages === next
+                  ? { ...prev, scopeCreep: sc.alerts }
+                  : prev,
+              )
+            }
+          })
+          .catch(() => {})
+      }
       goTop()
     }
     if (manual)
@@ -578,24 +596,6 @@ function App() {
           throw new Error()
         setLiveUnavailable(false)
         review(out)
-        if (next.length > 1 && current?.decisions) {
-          const scCtrl = new AbortController()
-          request('/v1/scope-creep', scCtrl.signal, {
-            request_id: crypto.randomUUID?.() || Date.now().toString(),
-            messages: next,
-            current: current.decisions,
-          })
-            .then((sc) => {
-              if (sc?.alerts?.length) {
-                setStage((prev) =>
-                  prev?.messages === next
-                    ? { ...prev, scopeCreep: sc.alerts }
-                    : prev,
-                )
-              }
-            })
-            .catch(() => {})
-        }
       },
       (err) => {
         if (mode === 'live' && ![413, 422].includes(err.code)) {

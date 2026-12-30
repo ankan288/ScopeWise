@@ -7,6 +7,7 @@ ScopeWise helps freelancers turn a website enquiry into a brief that a client ca
 - [Public repository](https://github.com/ankan288/ScopeWise) · [review branch](https://github.com/ankan288/ScopeWise/tree/fix/private-workspaces-scope) · 30 December 2026. GitHub reports public visibility. An independent signed-out access check remains outstanding.
 - [38-second fixture recording](https://github.com/ankan288/ScopeWise/actions/runs/52707756698/artifacts/18222972860) · [source revision](https://github.com/ankan288/ScopeWise/commit/71a7ed1b3ddb31b1bba3b8bfd81b52c9319bfb48)
 - [Build and recording](https://github.com/ankan288/ScopeWise/actions/workflows/verify.yml?query=branch%3Afix%2Fprivate-workspaces-scope). Select a successful run and download ScopeWise-walkthrough or ScopeWise-demo. GitHub artifact downloads require sign-in and expire. The video uses the fictional bakery example in fixture mode.
+- **Judge ZIP** — Extract ScopeWise.zip, then double-click Start_BriefReady.bat on Windows or run `python3.12 start.py` elsewhere. Python 3.12 and internet access for first-run dependencies are required. The compiled web app is included. No Node installation or AI key is needed for the fixture walkthrough.
 - For a source run, install Python 3.12 and Node.js 24, extract the review branch, then run `python start.py`. Use an isolated database and create a test workspace account. See [setup and deployment](../README.md).
 
 ## Judge walkthrough
@@ -26,7 +27,7 @@ See [external resources](resources.csv), [third-party notes](../THIRD_PARTY.md),
 
 ## Verification and feedback
 
-[Automated checks](TESTS.md) include access isolation and scope changes. The project owner reported two false positives for declined requests and a missed Android request. The four original sentences are now regression cases. This is developer feedback. No independent participant sessions have been documented. [Feedback protocol](../docs/13-feedback.md) and [consent-based response log](feedback.csv) are available.
+[Automated checks](TESTS.md) include access isolation and scope changes. The project owner reported two false positives for declined requests and a missed Android request. The original four sentences and three shorter replies are regression cases. Newly registered freelancers can delete their own work. The first registration has no special privileges. This is developer feedback. No independent participant sessions have been documented. [Feedback protocol](../docs/13-feedback.md) and [consent-based response log](feedback.csv) are available.
 
 [Contribution record](contributions.csv) separates recorded work from planned roles. Mehali Basu’s individual work still needs confirmation.
 

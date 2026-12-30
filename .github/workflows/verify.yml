@@ -64,3 +64,25 @@ jobs:
                   raise SystemExit("Live request failed: " + type(exc).__name__) from None
               print("Live Gemini response passed schema validation.")
           PY
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the deployment image and verify saved data across replacement
+        run: |
+          set -eu
+          docker build -t scopewise:review .
+          docker volume create scopewise-check
+          start_app() {
+            docker run -d --name scopewise-test -v scopewise-check:/data -p 127.0.0.1:8021:8000 scopewise:review
+            curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:8021/ready
+            curl -fsS http://127.0.0.1:8021/ | grep -q 'id="root"'
+          }
+          start_app
+          curl -fsS -H 'Content-Type: application/json' -d '{"email":"editor@example.org","full_name":"Demo Editor","password":"ExampleTest123"}' http://127.0.0.1:8021/v1/auth/register | python -c 'import json,sys; assert json.load(sys.stdin)["user"]["role"] == "editor"'
+          docker rm -f scopewise-test
+          start_app
+          curl -fsS -H 'Content-Type: application/json' -d '{"email":"editor@example.org","password":"ExampleTest123"}' http://127.0.0.1:8021/v1/auth/login | python -c 'import json,sys; assert json.load(sys.stdin)["user"]["role"] == "editor"'
+          docker rm -f scopewise-test
+          docker volume rm scopewise-check

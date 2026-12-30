@@ -316,11 +316,11 @@ async def impact(data: Advice, request: Request):
 
 
 @app.post("/v1/scope-creep", response_model=ScopeCreepResponse)
-async def scope_creep(data: ScopeCreepRequest, request: Request):
+async def scope_creep(data: ScopeCreepRequest, request: Request, rules_only: bool = False):
     denied = security.check_rbac(request, "analyze")
     if denied:
         return error(*denied)
-    return await detect_scope_creep(data, live=(mode() == "live"))
+    return await detect_scope_creep(data, live=(not rules_only and mode() == "live"))
 
 
 @app.get("/v1/projects")
