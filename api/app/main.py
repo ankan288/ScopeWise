@@ -1,3 +1,4 @@
+from . import intake
 import asyncio
 import os
 import time
@@ -58,6 +59,8 @@ async def protect(request: Request, call_next):
     if request.method == "POST":
         # Project saves carry multiple complete snapshots, each bounded by Check.
         limit = 4 * 1024 * 1024 if request.url.path == "/v1/projects" else BODY_LIMIT
+        if request.url.path == "/v1/intake":
+            limit = 6 * 1024 * 1024
         size = 0
         chunks = []
         async for chunk in request.stream():
@@ -267,6 +270,20 @@ def auth_role(data: RoleUpdate, request: Request):
 @app.post("/v1/check", response_model=Readiness)
 def check(data: Check):
     return readiness(data)
+
+
+@app.post("/v1/intake")
+def import_message(data: intake.Upload, request: Request):
+    denied = security.check_rbac(request, "analyze")
+    if denied:
+        return error(*denied)
+    try:
+        draft = intake.extract(data, mode() == "live").strip()
+        if not draft:
+            raise ValueError()
+    except Exception:
+        return error(422, "import_failed", "Cannot extract this file. Check the format, readable text and server tools. Audio needs live Gemini.")
+    return {"text": draft[:20000], "truncated": len(draft) > 20000}
 
 
 @app.post("/v1/impact")
