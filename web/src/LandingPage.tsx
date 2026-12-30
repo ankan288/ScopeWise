@@ -1,15 +1,12 @@
 import { useEffect, useState, type MouseEvent } from 'react'
 import { PUBLIC_PATHS, type LandingRoute } from './publicRoutes'
 import GhostFibers from './GhostFibers.jsx'
+import { FeatureShowcase, WorkflowShowcase } from './MarketingDetails'
 import {
   ArrowRight,
   CheckCircle2,
-  FileEdit,
-  ListChecks,
   Menu,
-  MessageSquareQuote,
   Sparkles,
-  Tags,
   X,
 } from 'lucide-react'
 
@@ -19,54 +16,6 @@ type LandingProps = {
   onGetStarted: () => void
   onLogin: () => void
 }
-
-const FEATURES = [
-  {
-    icon: Tags,
-    title: 'Requirement classification',
-    description:
-      'Automatically structures messy requests into eight core brief decisions—marking each as Confirmed, Unclear, Missing, or Disputed.',
-  },
-  {
-    icon: MessageSquareQuote,
-    title: 'Evidence-based analysis',
-    description:
-      'Every confirmed requirement is tied to an exact quoted passage from the client message, so nothing is assumed or invented.',
-  },
-  {
-    icon: ListChecks,
-    title: 'Prioritized clarification questions',
-    description:
-      'Generates high, medium, and low priority follow-up questions for every gap so you know exactly what to ask before quoting.',
-  },
-  {
-    icon: FileEdit,
-    title: 'Editable project briefs',
-    description:
-      'Refine interpretations, track version history, export clean PDFs, and share client sign-off links from one focused workspace.',
-  },
-]
-
-const STEPS = [
-  {
-    num: '01',
-    title: 'Paste a client request',
-    description:
-      'Drop in an email, chat thread, or discovery notes. ScopeWise handles up to 10 back-and-forth messages per project.',
-  },
-  {
-    num: '02',
-    title: 'Review extracted facts & evidence',
-    description:
-      'Inspect AI-proposed scope, timeline, budget, and payment decisions side-by-side with highlighted source quotes.',
-  },
-  {
-    num: '03',
-    title: 'Clarify gaps & approve the brief',
-    description:
-      'Copy prioritized questions to your client, analyze their reply, and share a clear, approvable brief.',
-  },
-]
 
 const NAV_ITEMS: { page: LandingRoute; label: string }[] = [
   { page: 'landing', label: 'Home' },
@@ -568,59 +517,8 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin }: Landing
               </div>
             </section>
           )}
-          {page === 'features' && (
-            <section id="features" className="landing-section landing-detail-section">
-              <div className="containerx">
-                <div className="section-head">
-                  <span className="section-eyebrow">Features</span>
-                  <h1>Built for clarity before work begins</h1>
-                  <p>
-                    Every decision is grounded in what the client actually wrote—so
-                    nothing slips through the cracks.
-                  </p>
-                </div>
-
-                <div className="feature-grid">
-                  {FEATURES.map((f) => {
-                    const Icon = f.icon
-                    return (
-                      <article className="card feature-card" key={f.title}>
-                        <div className="feature-icon">
-                          <Icon />
-                        </div>
-                        <h3>{f.title}</h3>
-                        <p>{f.description}</p>
-                      </article>
-                    )
-                  })}
-                </div>
-              </div>
-            </section>
-          )}
-          {page === 'how-it-works' && (
-            <section id="how-it-works" className="landing-section landing-detail-section">
-              <div className="containerx">
-                <div className="section-head">
-                  <span className="section-eyebrow">How It Works</span>
-                  <h1>From scattered messages to sign-off in three steps</h1>
-                  <p>
-                    A structured workflow that keeps both you and your client
-                    aligned on every revision.
-                  </p>
-                </div>
-
-                <div className="steps-grid">
-                  {STEPS.map((s) => (
-                    <article className="card step-card" key={s.num}>
-                      <span className="step-num">{s.num}</span>
-                      <h3>{s.title}</h3>
-                      <p>{s.description}</p>
-                    </article>
-                  ))}
-                </div>
-              </div>
-            </section>
-          )}
+          {page === 'features' && <FeatureShowcase />}
+          {page === 'how-it-works' && <WorkflowShowcase />}
         </div>
 
         <section className="landing-section landing-cta-section">
