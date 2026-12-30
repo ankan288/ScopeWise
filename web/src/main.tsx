@@ -1,3 +1,4 @@
+import Impact from './Impact'
 import { useState, useRef, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MotionConfig } from 'motion/react'
@@ -690,6 +691,7 @@ function App() {
         const nextHistory = [
           ...history,
           {
+            orders: current?.orders,
             messages: stage.messages,
             decisions: stage.rows,
             version,
@@ -1997,6 +1999,34 @@ function App() {
                             Refresh client response
                           </button>
                         )}
+                          {view === 'brief' && (
+                            <Impact
+                              key={projectId + ':' + shown.version}
+                              snapshot={shown}
+                              title={project}
+                              busy={working || history.length >= 30}
+                              publish={(order) =>
+                                projectAction(async () => {
+                                  const next = {
+                                    ...shown,
+                                    version: shown.version + 1,
+                                    approved: undefined,
+                                    approvedBy: undefined,
+                                    approvalComment: undefined,
+                                    orders: [...(shown.orders || []), order],
+                                  }
+                                  const saved = await persistProject(
+                                    [...history, next],
+                                    AbortSignal.timeout(30000),
+                                  )
+                                  setHistory(saved)
+                                  setPrevious(saved.length - 1)
+                                  setFeedback(null)
+                                  setCompareIdx(null)
+                                })
+                              }
+                            />
+                          )}
                         <div className="brief">
                           {formatBrief(shown, project)
                             .split('\n\n')

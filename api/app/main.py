@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from .contracts import (
     ROOT,
-    Analysis,
+    Analysis, Advice, Suggestion,
     Analyze,
     AuthResponse,
     Check,
@@ -101,7 +101,7 @@ async def protect(request: Request, call_next):
                     {"Retry-After": "60"},
                 )
             bucket.append(now)
-        if request.url.path in {"/v1/analyze", "/v1/scope-creep"} and mode() == "live":
+        if request.url.path in {"/v1/analyze", "/v1/scope-creep", "/v1/impact", "/v1/intake"} and mode() == "live":
             now = time.monotonic()
             while recent and recent[0] < now - 60:
                 recent.popleft()
@@ -267,6 +267,23 @@ def auth_role(data: RoleUpdate, request: Request):
 @app.post("/v1/check", response_model=Readiness)
 def check(data: Check):
     return readiness(data)
+
+
+@app.post("/v1/impact")
+async def impact(data: Advice, request: Request):
+    from .provider import gemini, grok
+    denied = security.check_rbac(request, "analyze")
+    if denied:
+        return error(*denied)
+    if mode() == "live":
+        for generate in (gemini, grok):
+            try:
+                payload = dict(data.model_dump(), extra=data.rate * data.hours,
+                               total=data.base + data.rate * data.hours)
+                return Suggestion.model_validate_json(await generate("impact", payload))
+            except (ValueError, ProviderError, TimeoutError):
+                continue
+    return error(503, "unavailable", "AI unavailable. Use the editable estimate and reply.")
 
 
 @app.post("/v1/scope-creep", response_model=ScopeCreepResponse)

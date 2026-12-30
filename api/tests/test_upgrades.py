@@ -432,3 +432,9 @@ def test_grok_config_detects_xai_and_groq_keys(monkeypatch):
 
     monkeypatch.setenv("GROK_API_KEY", "gsk_test_key")
     assert "api.groq.com" in provider.grok_config()[1]
+
+
+def test_estimate_limits():
+    from app.contracts import Order
+    with pytest.raises(ValueError):
+        Order(change="Checkout", currency="INR", base=5000, rate=500, hours=-1, days=1)

@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf'
 import {
   labels,
+  quote,
   openQuestions,
   readinessScore,
   status,
@@ -81,6 +82,11 @@ export function exportBriefPdf(snapshot: Snapshot, title: string) {
     y += 14
   }
 
+  if (snapshot.orders?.length)
+    addSection(
+      'Change orders (latest terms take precedence)',
+      snapshot.orders.map(quote).join('\n'),
+    )
   addSection('Scope', values('scope', 'pages'))
   addSection('Orders, payments & exclusions', values('commerce'))
   addSection('Delivery & budget', values('deadline', 'budget'))
