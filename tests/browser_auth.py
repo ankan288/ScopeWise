@@ -19,6 +19,7 @@ def register_owner(page: Page, *, check_login: bool = False):
         page.get_by_role("button", name="Login", exact=True).first.click()
         page.locator('input[type="email"]').fill(email)
         page.get_by_placeholder("Enter your password").fill(password)
+        expect(page.get_by_text("Forgot password?", exact=True)).to_have_count(0)
         page.locator("button.auth-submit").click()
         expect(logout).to_be_visible()
         page.reload()

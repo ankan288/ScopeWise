@@ -187,12 +187,12 @@ def list_projects(owner: str) -> dict:
     }
 
 
-def get_project(project_id: str, owner: str | None = None) -> dict | None:
+def get_project(project_id: str, owner: str) -> dict | None:
     with _connect() as conn:
         row = conn.execute(
-            "SELECT * FROM projects WHERE id = ?", (project_id,)
+            "SELECT * FROM projects WHERE id = ? AND owner_id = ?", (project_id, owner)
         ).fetchone()
-        if not row or (owner is not None and row["owner_id"] != owner):
+        if not row:
             return None
         portals = conn.execute(
             """
@@ -382,20 +382,23 @@ def revoke(token, owner):
 
 def get_portal(token: str) -> dict | None:
     with _connect() as conn:
-        row = conn.execute("SELECT * FROM portals WHERE token = ?", (token,)).fetchone()
-    if not row or row["status"] == "revoked" or row["expires_at"] <= _now():
-        return None
-    proj = get_project(row["project_id"])
-    if not proj:
+        # Public review reads are limited to the grant and its version.
+        row = conn.execute(
+            """SELECT t.*, p.title, p.version AS latest, p.data_json
+               FROM portals t JOIN projects p ON p.id = t.project_id
+               WHERE t.token=? AND t.status!='revoked' AND t.expires_at>?""",
+            (token, _now()),
+        ).fetchone()
+    if not row:
         return None
     snapshot = next(
-        (s for s in proj["history"] if s.get("version") == row["version"]), None
+        (s for s in json.loads(row["data_json"])["history"] if s.get("version") == row["version"]), None
     )
     if not snapshot:
         return None
     status = row["status"]
     if status == "pending" and (
-        proj["version"] != row["version"]
+        row["latest"] != row["version"]
         or snapshot.get("approved")
         or not snapshot.get("ready")
     ):
@@ -403,7 +406,7 @@ def get_portal(token: str) -> dict | None:
     return {
         "token": row["token"],
         "project_id": row["project_id"],
-        "title": proj["title"],
+        "title": row["title"],
         "version": row["version"],
         "status": status,
         "client_name": row["client_name"],
