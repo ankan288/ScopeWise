@@ -4,10 +4,11 @@
 
 | Check | Observed result |
 |---|---|
-| Backend | 50 tests passed. Coverage includes source validation, 30-version payloads, failed writes, concurrent reviewers, stale histories, per-version approval, CORS and quote selection. |
+| Backend | 52 tests passed. Coverage includes source validation, 30-version payloads, failed writes, concurrent reviewers, stale histories, per-version approval, CORS and quote selection. |
+| Upgrade | A fictional review link created on `03720cb` returned HTTP 200. After upgrading to `d995b4d` with default settings, the same link returned HTTP 404. Repeating the upgrade with the compatibility fix returned HTTP 200 and retained client approval across a new server process. The test used the original database alone. If both databases exist, see the [upgrade instructions](../README.md#upgrading-an-existing-installation). |
 | Frontend | 10 tests passed. Coverage includes scoring, evidence, comparisons, link construction and local address detection. |
-| Production bundle | TypeScript and Vite passed. Vite warned about the main JavaScript chunk exceeding 500 kB. Verify the checked-in assets with `sha256sum -c evidence/BUILD.txt` from the root. |
-| Browser workflow | The bakery journey produced 5, 2, 0, 1 and 0 blockers. History retained version 3 approval. Simulated check and storage failures retained the draft. The 360 px layout, clipboard fallback, keyboard controls and reset passed. |
+| Production bundle | TypeScript and Vite passed. The rebuilt output matched the checked-in bundle byte for byte. Vite warned about the main JavaScript chunk exceeding 500 kB. Verify the checked-in assets with `sha256sum -c evidence/BUILD.txt` from the root. |
+| Browser workflow | The bakery journey produced 5, 2, 0, 1 and 0 blockers. Flag dispute and Mark disputed both allowed review of the deposit request. Discarding the draft kept version 3 approved. Simulated check and storage failures retained the draft. The 360 px layout, clipboard fallback, keyboard controls and reset passed. |
 | Portal | A separate browser context opened the copied URL, submitted approval and reloaded the result. A later revision received a change request. The owner refreshed to see the note. Failed deletion kept the project visible. Successful deletion retired its link. |
 | PDF | The downloaded two-page approval PDF contained INR 25,000, the reviewer name and the final line of a long comment, checked using pdftotext. |
 

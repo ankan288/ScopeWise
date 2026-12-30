@@ -3,6 +3,7 @@
 from pathlib import Path
 import os, sys, subprocess, time, urllib.request, socket, tempfile
 from playwright.sync_api import sync_playwright, expect
+from browser_auth import register_owner
 
 root = Path(__file__).resolve().parents[1]
 images = Path(os.environ.get("SCREENSHOTS", root / "test-output"))
@@ -28,7 +29,7 @@ proc = subprocess.Popen(
     env={
         **os.environ,
         "APP_MODE": "fixture",
-        "BRIEFREADY_DB_PATH": str(Path(db_dir.name) / "browser.db"),
+        "SCOPEWISE_DB_PATH": str(Path(db_dir.name) / "browser.db"),
     },
 )
 try:
@@ -97,6 +98,7 @@ try:
 
         try:
             page.goto(base)
+            register_owner(page, check_login=True)
             say("Demo mode")
             snap("01-intake")
             click("Analyse request")
@@ -120,6 +122,16 @@ try:
                 page.get_by_role("heading", name="Version 3 · Approved", exact=True)
             ).to_be_visible()
             snap("04-approved")
+            # Exercise both ways of flagging the deposit request.
+            click("Add reply")
+            click("Load next reply")
+            click("Analyse reply")
+            click("Flag dispute")
+            page.get_by_role("checkbox").check()
+            expect(btn("Save version 4")).to_be_enabled()
+            click("Discard draft")
+            click("Discard")
+            say("Version 3 · Approved")
             review(4, ["Mark disputed"], 1)
             snap("05-dispute")
             click("Brief")

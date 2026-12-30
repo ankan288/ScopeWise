@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from pathlib import Path
 import csv
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_serializer, model_validator
 
 ROOT = Path(__file__).resolve().parents[2]
 with (ROOT / "planning/field-catalog.csv").open(encoding="utf-8-sig") as f:
@@ -138,12 +138,20 @@ class Change(Model):
     value: Claim | None
     evidence: list[Evidence] = Field(min_length=1, max_length=4)
     reason: Text
+    question: Text | None = None
 
     @model_validator(mode="after")
     def pending_only(self):
         if (self.status == "pending_review") != (self.value is not None):
             raise ValueError("unexpected claim")
         return self
+
+    @model_serializer(mode="wrap")
+    def serialize(self, handler):
+        data = handler(self)
+        if data.get("question") is None:
+            data.pop("question", None)
+        return data
 
 
 class WarningItem(Model):
@@ -172,6 +180,7 @@ class Verdict(Model):
     field: Key
     verdict: Literal["supported", "unclear", "unsupported", "disputed"]
     reason: Text
+    question: Text | None = None
 
 
 class Verification(Model):

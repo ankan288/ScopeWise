@@ -1,5 +1,18 @@
 import { useState, useRef, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MotionConfig } from 'motion/react'
+import {
+  CORBEL_STYLE,
+  KpiTile,
+  PaletteBar,
+  ReadinessGauge,
+  type CorbelPalette,
+  type CorbelTheme,
+} from '@/components/ui/corbel-primitives'
+import {
+  ProjectFilters,
+  type ProjectFilter,
+} from '@/components/ui/filters'
 import {
   Check,
   CircleHelp,
@@ -105,7 +118,7 @@ function publicAppUrl() {
   }
   return window.location.href
 }
-const publicPage = publicAppUrl()
+const portalBaseUrl = publicAppUrl()
 const goTop = () => window.scrollTo(0, 0)
 
 function App() {
@@ -130,6 +143,9 @@ function App() {
   const [editor, setEditor] = useState<Key | null>(null)
   const [skip, setSkip] = useState<Key[]>([])
   const [waitUntil, setWait] = useState(0)
+  const [liveUnavailable, setLiveUnavailable] = useState(false)
+  const [palette, setPalette] = useState<CorbelPalette>('pastel')
+  const [theme, setTheme] = useState<CorbelTheme>('light')
   const [projectId, setProjectId] = useState(
     () => 'proj-' + (crypto.randomUUID?.() || Date.now()),
   )
@@ -138,10 +154,7 @@ function App() {
   const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>(
     [],
   )
-  const [dashFilter, setDashFilter] = useState<
-    'all' | 'pending' | 'ready' | 'approved' | 'draft'
-  >('all')
-  const [dashClient, setDashClient] = useState('all')
+  const [dashFilters, setDashFilters] = useState<ProjectFilter[]>([])
   const [dashQuery, setDashQuery] = useState('')
   const [customTitle, setCustomTitle] = useState('')
   const [clientName, setClientName] = useState('')
@@ -189,7 +202,9 @@ function App() {
     const ctrl = new AbortController()
     const t = setTimeout(() => ctrl.abort(), 5000)
     request('/health', ctrl.signal)
-      .then((r) => setMode(r.mode))
+      .then((r) =>
+        setMode(r.mode === 'live' && r.live_ready === false ? 'manual' : r.mode),
+      )
       .catch(() => setMode('offline'))
       .finally(() => clearTimeout(t))
     return () => ctrl.abort()
@@ -503,7 +518,12 @@ function App() {
       return setError(
         'Session limit reached. Copy your brief before starting over.',
       )
-    function review(out?: Output, notice = '', creep: ScopeCreepAlert[] = []) {
+    function review(
+      out?: Output,
+      notice = '',
+      creep: ScopeCreepAlert[] = [],
+      analysisFailed = false,
+    ) {
       setStage({
         messages: next,
         rows: current?.decisions || blank(),
@@ -513,6 +533,7 @@ function App() {
         notice,
         checked: false,
         editOnly: false,
+        analysisFailed,
       })
       setActive(out?.changes[0]?.field || 'scope')
       setError('')
@@ -535,6 +556,7 @@ function App() {
       (out) => {
         if (out.base_version !== version - 1 || !Array.isArray(out.changes))
           throw new Error()
+        setLiveUnavailable(false)
         review(out)
         if (next.length > 1 && current?.decisions) {
           const scCtrl = new AbortController()
@@ -555,10 +577,52 @@ function App() {
             .catch(() => {})
         }
       },
-      (err) =>
-        [413, 422].includes(err.code)
+      (err) => {
+        if (mode === 'live' && ![413, 422].includes(err.code)) {
+          setLiveUnavailable(true)
+        }
+        return [413, 422].includes(err.code)
           ? setError(err.message)
-          : review(undefined, err.message),
+          : review(undefined, err.message, [], true)
+      },
+    )
+  }
+  function retryAnalysis() {
+    if (!stage || busy || Date.now() < waitUntil) return
+    const msgs = stage.messages
+    run(
+      '/v1/analyze',
+      {
+        base_version: version - 1,
+        messages: msgs,
+        current: current?.decisions || [],
+      },
+      (out) => {
+        if (out.base_version !== version - 1 || !Array.isArray(out.changes))
+          throw new Error()
+        setLiveUnavailable(false)
+        setStage({
+          messages: msgs,
+          rows: current?.decisions || blank(),
+          suggestions: out.changes || [],
+          warnings: out.warnings || [],
+          scopeCreep: [],
+          notice: '',
+          checked: false,
+          editOnly: false,
+          analysisFailed: false,
+        })
+        setActive(out.changes[0]?.field || 'scope')
+        setError('')
+      },
+      (err) => {
+        if (mode === 'live' && ![413, 422].includes(err.code)) {
+          setLiveUnavailable(true)
+        }
+        setStage((prev) =>
+          prev ? { ...prev, notice: err.message, analysisFailed: true } : prev,
+        )
+      },
     )
   }
   function editExisting(key?: Key) {
@@ -595,7 +659,7 @@ function App() {
         question:
           r.field === 'commerce' && isSample
             ? 'Should deposits be accepted online, or should all payments stay offline?'
-            : r.question,
+            : c.question || r.question,
       })
     }
     decide({
@@ -603,6 +667,7 @@ function App() {
       value: c.value,
       evidence: c.evidence,
       status: c.status === 'unclear' ? 'unclear' : 'confirmed',
+      question: c.question || r.question,
     })
   }
   function save() {
@@ -746,17 +811,35 @@ function App() {
   }
 
   return (
-    <>
-      <header>
+    <MotionConfig reducedMotion="user">
+      <div
+        data-theme={theme}
+        data-palette={palette}
+        className="cb relative isolate min-h-screen"
+      >
+        <style>{CORBEL_STYLE}</style>
+        <div className="cb-mesh" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </div>
+        <header>
         <div className="containerx between">
           <div className="logo">
             <img src="/mark.svg" alt="" />
             Scope<span>Wise</span>
           </div>
           <div className="flex gap-4 items-center">
-            <span className={'mode ' + mode}>
+            <span
+              className={
+                'mode ' +
+                (mode === 'live' && liveUnavailable ? 'offline' : mode)
+              }
+            >
               {mode === 'fixture' ? <FlaskConical /> : <i />}
-              {modeNames[mode]}
+              {mode === 'live' && liveUnavailable
+                ? 'Gemini unavailable'
+                : modeNames[mode]}
             </span>
             {!portalToken && (
               <button
@@ -772,6 +855,12 @@ function App() {
                 <span>Projects</span>
               </button>
             )}
+            <PaletteBar
+              palette={palette}
+              theme={theme}
+              onPalette={setPalette}
+              onTheme={setTheme}
+            />
             <button
               className="headbtn"
               onClick={() => setModal('help')}
@@ -964,14 +1053,36 @@ function App() {
               (p) => p.approved_version !== null,
             ).length
             const filtered = projects.filter((p) => {
-              if (dashClient !== 'all' && p.client_name !== dashClient)
-                return false
-              if (dashFilter === 'pending' && !(p.pending_approvals || 0))
-                return false
-              if (dashFilter === 'ready' && (!p.ready || p.approved_version))
-                return false
-              if (dashFilter === 'approved' && !p.approved_version) return false
-              if (dashFilter === 'draft' && p.ready) return false
+              const pStatus =
+                (p.pending_approvals || 0) > 0
+                  ? 'Pending approval'
+                  : p.approved_version !== null
+                    ? 'Approved'
+                    : p.ready
+                      ? 'Ready for review'
+                      : 'Draft'
+              const pClient = p.client_name || 'Unassigned client'
+              const pReadiness =
+                p.score >= 90
+                  ? '90%+ Ready'
+                  : p.score >= 50
+                    ? '50–89% In progress'
+                    : 'Under 50% Early'
+
+              for (const f of dashFilters) {
+                if (!f.value.length) continue
+                const actual =
+                  f.type === 'Status'
+                    ? pStatus
+                    : f.type === 'Client'
+                      ? pClient
+                      : pReadiness
+                const matches =
+                  f.type === 'Status' && f.value.includes('Pending approval')
+                    ? (p.pending_approvals || 0) > 0 || f.value.includes(pStatus)
+                    : f.value.includes(actual)
+                if (f.operator === 'is not' ? matches : !matches) return false
+              }
               if (dashQuery.trim()) {
                 const q = dashQuery.toLowerCase()
                 return (
@@ -1019,26 +1130,36 @@ function App() {
                   </div>
                 </div>
                 <div className="kpi-grid">
-                  <div className="card kpi-card">
-                    <span className="small">Projects</span>
-                    <b>{projects.length}</b>
-                  </div>
-                  <div className="card kpi-card">
-                    <span className="small">Clients</span>
-                    <b>{uniqueClients.length}</b>
-                  </div>
-                  <div className="card kpi-card">
-                    <span className="small">Pending approvals</span>
-                    <b>{pendingApprovals.length}</b>
-                  </div>
-                  <div className="card kpi-card">
-                    <span className="small">Approved</span>
-                    <b>{approvedCount}</b>
-                  </div>
+                  <KpiTile
+                    tone="sky"
+                    label="Projects"
+                    value={projects.length}
+                    sub="Saved briefs"
+                    icon={<FolderKanban size={16} />}
+                  />
+                  <KpiTile
+                    tone="mint"
+                    label="Clients"
+                    value={uniqueClients.length}
+                    sub="Active accounts"
+                  />
+                  <KpiTile
+                    tone="lemon"
+                    label="Pending approvals"
+                    value={pendingApprovals.length}
+                    sub="Awaiting sign-off"
+                  />
+                  <KpiTile
+                    tone="coral"
+                    label="Approved"
+                    value={approvedCount}
+                    sub="Signed-off briefs"
+                    icon={<ShieldCheck size={16} />}
+                  />
                 </div>
                 {!!pendingApprovals.length && (
                   <section className="card mt-4" aria-label="Pending approvals">
-                    {localLink(publicPage) && (
+                    {localLink(portalBaseUrl) && (
                       <p className="notice">
                         Local links work on this computer only. Use a hosted
                         workspace for remote review.
@@ -1063,7 +1184,7 @@ function App() {
                           <div className="flex gap-2 flex-wrap">
                             <CopyButton
                               label="Copy link"
-                              text={portalLink(publicPage, a.token)}
+                              text={portalLink(portalBaseUrl, a.token)}
                             />
                             <button
                               className="primary"
@@ -1081,7 +1202,7 @@ function App() {
                     </div>
                   </section>
                 )}
-                <div className="dash-toolbar mt-6">
+                <div className="mt-6 flex flex-col gap-3">
                   <input
                     type="search"
                     placeholder="Search projects or clients…"
@@ -1089,37 +1210,11 @@ function App() {
                     onChange={(e) => setDashQuery(e.target.value)}
                     aria-label="Search projects or clients"
                   />
-                  <select
-                    aria-label="Filter by client"
-                    value={dashClient}
-                    onChange={(e) => setDashClient(e.target.value)}
-                  >
-                    <option value="all">All clients</option>
-                    {uniqueClients.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex gap-2 flex-wrap mt-3">
-                  {(
-                    [
-                      ['all', 'All'],
-                      ['pending', 'Pending approval'],
-                      ['ready', 'Ready for review'],
-                      ['approved', 'Approved'],
-                      ['draft', 'Drafts'],
-                    ] as const
-                  ).map(([k, label]) => (
-                    <button
-                      key={k}
-                      className={dashFilter === k ? 'primary' : 'secondary'}
-                      onClick={() => setDashFilter(k)}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                  <ProjectFilters
+                    filters={dashFilters}
+                    setFilters={setDashFilters}
+                    clients={uniqueClients}
+                  />
                 </div>
                 {!filtered.length ? (
                   <div className="card mt-4">
@@ -1285,7 +1380,20 @@ function App() {
                   messages={stage.messages}
                   quotes={quotes}
                 />
-                {stage.notice && <p className="notice">{stage.notice}</p>}
+                {stage.notice && (
+                  <div className="notice between wrap gap-2">
+                    <span>{stage.notice}</span>
+                    {stage.analysisFailed && !apimode && (
+                      <button
+                        className="secondary"
+                        disabled={busy}
+                        onClick={retryAnalysis}
+                      >
+                        Retry analysis
+                      </button>
+                    )}
+                  </div>
+                )}
                 {!!stage.scopeCreep?.length && (
                   <div
                     className="card creep-card"
@@ -1444,7 +1552,11 @@ function App() {
                       >
                         <span>{labels[r.field]}</span>
                         <span className={'chip ' + (c ? 'pending' : r.status)}>
-                          {c ? 'Review' : r.status}
+                          {c
+                            ? 'Review'
+                            : stage.analysisFailed && r.status === 'missing'
+                              ? 'Not analysed'
+                              : r.status}
                         </span>
                         <ChevronDown className={open ? 'rotate-180' : ''} />
                       </button>
@@ -1618,6 +1730,9 @@ function App() {
                             ? 'decision'
                             : 'decisions')}
                     </h3>
+                    <ReadinessGauge
+                      score={readinessScore(shown.decisions).score}
+                    />
                     <div className="between small mt-2 mb-1">
                       <span>Readiness score</span>
                       <b>{readinessScore(shown.decisions).score}%</b>
@@ -2043,7 +2158,7 @@ function App() {
                 This link allows review of Version {current?.version}, download
                 the PDF, and approve or request changes directly.
               </p>
-              {localLink(publicPage) && (
+              {localLink(portalBaseUrl) && (
                 <p className="notice">
                   This link only works on this computer. For remote review, use
                   a hosted frontend connected to the same API and database.
@@ -2053,13 +2168,13 @@ function App() {
                 aria-label="Approval link"
                 type="text"
                 readOnly
-                value={portalLink(publicPage, portalToken)}
+                value={portalLink(portalBaseUrl, portalToken)}
                 onFocus={(e) => e.target.select()}
               />
               <div className="actions mt-4">
                 <CopyButton
                   label="Copy portal link"
-                  text={portalLink(publicPage, portalToken)}
+                  text={portalLink(portalBaseUrl, portalToken)}
                 />
                 <button className="primary" onClick={() => setModal(null)}>
                   <ExternalLink />
@@ -2131,7 +2246,8 @@ function App() {
           )}
         </Dialog>
       )}
-    </>
+      </div>
+    </MotionConfig>
   )
 }
 createRoot(document.getElementById('root')!).render(<App />)

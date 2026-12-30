@@ -90,6 +90,71 @@ def gemini_model():
     return os.getenv("GEMINI_MODEL") or "gemini-3-flash-preview"
 
 
+def grok_config():
+    key = (
+        os.getenv("GROK_API_KEY")
+        or os.getenv("XAI_API_KEY")
+        or os.getenv("GROQ_API_KEY")
+    )
+    if not key:
+        return None
+    if os.getenv("GROQ_API_KEY") or key.startswith("gsk_"):
+        return (
+            key,
+            "https://api.groq.com/openai/v1/chat/completions",
+            os.getenv("GROK_MODEL")
+            or os.getenv("GROQ_MODEL")
+            or "llama-3.3-70b-versatile",
+        )
+    return (
+        key,
+        "https://api.x.ai/v1/chat/completions",
+        os.getenv("GROK_MODEL") or "grok-3-mini",
+    )
+
+
+async def grok(stage, data):
+    cfg = grok_config()
+    if not cfg:
+        raise ProviderError("No fallback Grok key is configured.")
+    key, url, model = cfg
+    sys_prompt = (
+        PROMPTS[stage]
+        + "\n\nReturn ONLY a JSON object matching this JSON Schema:\n"
+        + json.dumps(SCHEMAS[stage], ensure_ascii=False)
+    )
+    body = {
+        "model": model,
+        "temperature": 0,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
+        ],
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            resp = await client.post(
+                url,
+                headers={"Authorization": f"Bearer {key}"},
+                json=body,
+            )
+        if resp.status_code == 429 or 500 <= resp.status_code < 600:
+            raise ProviderError(retry=True)
+        if resp.status_code >= 400:
+            raise ProviderError()
+        text = resp.json()["choices"][0]["message"]["content"]
+        if not text:
+            raise ProviderError()
+        return text
+    except ProviderError:
+        raise
+    except httpx.TransportError:
+        raise ProviderError(retry=True) from None
+    except Exception:
+        raise ProviderError() from None
+
+
 async def gemini(stage, data):
     from google import genai
     from google.genai import errors, types
@@ -98,12 +163,13 @@ async def gemini(stage, data):
     if not key:
         raise ProviderError("No server key is configured. Use manual review.")
     opts = types.HttpOptions(
-        timeout=12000, retry_options=types.HttpRetryOptions(attempts=1)
+        timeout=20000, retry_options=types.HttpRetryOptions(attempts=1)
     )
     config = types.GenerateContentConfig(
         system_instruction=PROMPTS[stage],
         response_mime_type="application/json",
         response_json_schema=SCHEMAS[stage],
+        thinking_config=types.ThinkingConfig(thinking_budget=0),
     )
     try:
         async with genai.Client(api_key=key, http_options=opts).aio as client:
@@ -125,15 +191,17 @@ def unique(rows):
         raise ProviderError()
 
 
-async def analyze_live(req: Analyze, send=None):
+async def analyze_live(req: Analyze, send=None, fallback=None):
     call = send or gemini
+    backup = fallback or (grok if (send is None and grok_config()) else None)
+    using_backup = False
     budget = 1
 
     async def run(stage, payload):
-        nonlocal budget
+        nonlocal budget, call, using_backup
         while True:
             try:
-                return await asyncio.wait_for(call(stage, payload), timeout=12)
+                return await asyncio.wait_for(call(stage, payload), timeout=20)
             except (
                 TimeoutError,
                 asyncio.TimeoutError,
@@ -141,12 +209,17 @@ async def analyze_live(req: Analyze, send=None):
                 httpx2.TransportError,
                 ProviderError,
             ) as exc:
+                if backup and not using_backup:
+                    call = backup
+                    using_backup = True
+                    budget = 1
+                    continue
                 if isinstance(exc, ProviderError) and not exc.retry:
                     raise
                 if not budget:
                     raise ProviderError(retry=True) from None
                 budget -= 1
-                await asyncio.sleep(0.2)
+                await asyncio.sleep(1.5 if send is None else 0.05)
 
     source = {m.id: m.text for m in req.messages}
     latest = req.messages[-1].id
@@ -162,6 +235,24 @@ async def analyze_live(req: Analyze, send=None):
     unique(extracted)
     valid = {}
     for c in extracted:
+        snapped = []
+        for e in c.evidence:
+            src_text = source.get(e.source, "")
+            if e.quote in src_text:
+                snapped.append(e)
+            else:
+                clean_q = e.quote.strip(" .,\"'").lower()
+                idx = src_text.lower().find(clean_q) if clean_q else -1
+                if idx != -1:
+                    snapped.append(
+                        Evidence(
+                            source=e.source,
+                            quote=src_text[idx : idx + len(clean_q)],
+                        )
+                    )
+                else:
+                    snapped.append(e)
+        c.evidence = snapped
         if not any(e.source == latest for e in c.evidence) or any(
             e.quote not in source.get(e.source, "") for e in c.evidence
         ):
@@ -208,6 +299,7 @@ async def analyze_live(req: Analyze, send=None):
                 evidence=c.evidence,
                 value=c.claim if state == "pending_review" else None,
                 reason=reason,
+                question=v.question if v.question and state != "pending_review" else None,
             )
         )
     return output

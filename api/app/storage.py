@@ -30,7 +30,13 @@ def _close_old_links(conn, project_id, version, approved):
 
 def db_path() -> Path:
     custom = os.getenv("SCOPEWISE_DB_PATH") or os.getenv("BRIEFREADY_DB_PATH")
-    return Path(custom) if custom else ROOT / "api/scopewise.db"
+    if custom:
+        return Path(custom)
+    current = ROOT / "api/scopewise.db"
+    legacy = ROOT / "api/briefready.db"
+    # Reuse the original database in place, including any SQLite sidecar files.
+    # If both exist, keep the active ScopeWise data unless explicitly overridden.
+    return legacy if not current.exists() and legacy.is_file() else current
 
 
 def _connect() -> sqlite3.Connection:
