@@ -1,9 +1,9 @@
 a5d38fe99f930275684999b462c7123faa063d9e44e73b4b241723d884aa0f49  web/dist/assets/dm-sans-latin-ext-wght-normal-BOFOeGcA.woff2
 9fea608a947e67020c33cad9a6fe3d60c54119dfb8cff87768a8117a15ed7543  web/dist/assets/dm-sans-latin-wght-normal-Xz1IZZA0.woff2
 7b07a9ca175c614e8e7de447198d35b0d161dd50db2c63b5f7fd6ea0e1e876f2  web/dist/assets/html2canvas.esm-DXEQVQnt.js
-b4a58eb865d57c0ef1b8256a74055f331e7bcafce8cee75592a8ff0e9402d251  web/dist/assets/index-DzljkNg3.js
+ebbd68c409010a22b443e7f0fd7fb9d6f1ae8c32dfaf52263cf0ad45022a38da  web/dist/assets/index-9OJV3akP.js
 50c11d7f1408397f39ea8ac88196cea4d65870300604afaa713591d09feb51bb  web/dist/assets/index-UD419eJj.css
-bc9348e37d152d1dcbd7aeac04f0f4fe1503a3a747d839b6eb8dc4a4205bc659  web/dist/assets/index.es-MfCMA4oI.js
+4b7ea1db86acc646baaff0c58bee0daa8a33823df7c7247f1029e87c3faa92a2  web/dist/assets/index.es-CF7m4x6X.js
 447c49583b1b735cc6f566151db1d24354cec41076c55dd98455cfbde9e806c1  web/dist/assets/manrope-cyrillic-wght-normal-DfGDO6bq.woff2
 e507c109c31789b33994646b457ee288639324516357250607c9b1398186e069  web/dist/assets/manrope-greek-wght-normal-DYTlBpHj.woff2
 2f7335119075b2079f1d882530bbc18728461612bf90743203d73a74a48f4d9b  web/dist/assets/manrope-latin-ext-wght-normal-C-cYlMBm.woff2
@@ -11,5 +11,5 @@ e507c109c31789b33994646b457ee288639324516357250607c9b1398186e069  web/dist/asset
 dbf64d973b3987844df30992c93f47d24ac8935ee8c9b1e320942aeb1b367703  web/dist/assets/manrope-vietnamese-wght-normal-CYN2vEce.woff2
 df23f568af4f1e500e55f4f1dec5018c395562bfd450426a0578954957d6dc42  web/dist/assets/purify.es-C5D72I_B.js
 44480153bcad16f67588a999b4d4de08e4b93eabb534bf5b0b7491f21e94818f  web/dist/guide.svg
-1dfe0456cd75712109e3f17c0a2a55d99f9980c0b7d1949a2342fe1adeab3c49  web/dist/index.html
+1bbb76e9087495fcd6900478ef2f591a005b6b41697632788f092e28f6298c9b  web/dist/index.html
 00843d6ef6d339a48a3f3fb258c4f99d468274ac7eeac69774375394edc3c6e9  web/dist/mark.svg

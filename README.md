@@ -12,7 +12,13 @@ ScopeWise helps a freelancer turn a fictional website request into a versioned b
 
 On Linux or macOS, run `python3.12 start.py` from the extracted folder. If you prefer a manual start, use the instructions below. Do not open web/dist/index.html directly. FastAPI serves both the compiled UI and the API. It tries port 8000 by default. The local launcher picks an available port if that one is occupied.
 
-**Data handling** — Drafts stay in the current tab. Saved versions, client details, comments and approval links persist in SQLite at `api/briefready.db` unless you set `BRIEFREADY_DB_PATH`. Use **Projects → Open** after a refresh. Reset clears the workspace. Deleting a project removes its history and links from the database. Keep the database outside the web root and source control.
+**Data handling** — Drafts stay in the current tab. Saved versions, client details, comments and approval links persist in SQLite at `api/scopewise.db` on a fresh installation. Use `SCOPEWISE_DB_PATH` to select a database. Use **Projects → Open** after a refresh. Reset clears the workspace. Deleting a project removes its history and links from the database. Keep the database outside the web root and source control.
+
+### Upgrading an existing installation
+
+ScopeWise uses the first configured path from `SCOPEWISE_DB_PATH` and the older `BRIEFREADY_DB_PATH`. Without either setting, it keeps using `api/briefready.db` if that file exists and `api/scopewise.db` does not. It never renames or combines databases.
+
+If both files exist, ScopeWise defaults to `api/scopewise.db`. To reopen an older project, stop the app, back up both databases and set `SCOPEWISE_DB_PATH` in `api/.env` to the absolute path of the original file. Restart and check **Projects**. Only links from the selected database will work. An existing environment variable takes precedence over `api/.env`.
 
 ## Share a brief for review
 
@@ -101,7 +107,7 @@ docker build -t briefready:0.1.0 .
 docker run --rm -v scopewise-data:/data -p 127.0.0.1:8000:8000 briefready:0.1.0
 ```
 
-Pass `--env-file api/.env` before the image name to choose a mode. The container uses one service with the UI bundled. The Docker image writes to /data. The Render example uses a temporary database under /tmp. For durable links use an attached writable volume and set BRIEFREADY_DB_PATH to a file on it. Use one API instance with SQLite. The tested path is the local Python service. Before allowing public live access, add authentication, enforce per-user quotas and configure billing limits. The built-in live analysis throttle is per process.
+Pass `--env-file api/.env` before the image name to choose a mode. The container uses one service with the UI bundled. The Docker image writes to /data. The Render example uses a temporary database under /tmp. For durable links use an attached writable volume and set SCOPEWISE_DB_PATH to a file on it. Use one API instance with SQLite. The tested path is the local Python service. Before allowing public live access, add authentication, enforce per-user quotas and configure billing limits. The built-in live analysis throttle is per process.
 
 ## Project map
 

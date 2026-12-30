@@ -317,3 +317,39 @@ def test_two_reviewers_cannot_both_respond():
     winner = next(r.json() for r in responses if r.is_success)
     assert client.get(f"/v1/portal/{token}").json() == winner
     assert not client.get("/v1/projects").json()["pending_approvals"]
+
+
+def test_pre_rename_link_survives_upgrade(tmp_path, monkeypatch):
+    from app import storage
+
+    monkeypatch.setattr(storage, "ROOT", tmp_path)
+    monkeypatch.delenv("BRIEFREADY_DB_PATH", raising=False)
+    old_path = tmp_path / "api" / "briefready.db"
+    monkeypatch.setenv("SCOPEWISE_DB_PATH", str(old_path))
+    assert save(snapshot(3)).is_success
+    url = "/v1/portal/" + share().json()["token"]
+    assert client.get(url).status_code == 200
+
+    # Relaunch with the upgraded defaults and the original database in place.
+    monkeypatch.delenv("SCOPEWISE_DB_PATH")
+    assert client.get(url).status_code == 200
+    assert client.get("/v1/projects").json()["projects"][0]["id"] == "bakery"
+    assert not (tmp_path / "api" / "scopewise.db").exists()
+
+
+def test_database_precedence_on_fresh_and_existing_installs(tmp_path, monkeypatch):
+    from app import storage
+
+    monkeypatch.setattr(storage, "ROOT", tmp_path)
+    monkeypatch.delenv("SCOPEWISE_DB_PATH")
+    monkeypatch.delenv("BRIEFREADY_DB_PATH", raising=False)
+    current = tmp_path / "api" / "scopewise.db"
+    assert storage.db_path() == current
+    assert save(snapshot(3)).is_success
+    old = current.with_name("briefready.db")
+    old.touch()
+    assert storage.db_path() == current
+    monkeypatch.setenv("BRIEFREADY_DB_PATH", str(old))
+    assert storage.db_path() == old
+    monkeypatch.setenv("SCOPEWISE_DB_PATH", str(current))
+    assert storage.db_path() == current

@@ -29,7 +29,7 @@ proc = subprocess.Popen(
     env={
         **os.environ,
         "APP_MODE": "fixture",
-        "BRIEFREADY_DB_PATH": str(Path(db_dir.name) / "browser.db"),
+        "SCOPEWISE_DB_PATH": str(Path(db_dir.name) / "browser.db"),
     },
 )
 try:
