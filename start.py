@@ -30,8 +30,8 @@ def open_when_ready(url):
 
 
 if __name__ == "__main__":
-    if sys.version_info < (3, 10):
-        raise SystemExit("Use Python 3.10 or newer to start ScopeWise.")
+    if sys.version_info < (3, 11):
+        raise SystemExit("Use Python 3.11 or newer to start ScopeWise. Python 3.12 is recommended.")
     if not (ROOT / "web/dist/index.html").exists():
         raise SystemExit("Build web/ first with npm ci and npm run build.")
     if not PYTHON.exists():

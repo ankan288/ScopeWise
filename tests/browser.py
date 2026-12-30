@@ -28,7 +28,7 @@ proc = subprocess.Popen(
     env={
         **os.environ,
         "APP_MODE": "fixture",
-        "BRIEFREADY_DB_PATH": str(Path(db_dir.name) / "browser.db"),
+        "SCOPEWISE_DB_PATH": str(Path(db_dir.name) / "browser.db"),
     },
 )
 try:
@@ -120,6 +120,16 @@ try:
                 page.get_by_role("heading", name="Version 3 · Approved", exact=True)
             ).to_be_visible()
             snap("04-approved")
+            # Exercise both ways of flagging the deposit request.
+            click("Add reply")
+            click("Load next reply")
+            click("Analyse reply")
+            click("Flag dispute")
+            page.get_by_role("checkbox").check()
+            expect(btn("Save version 4")).to_be_enabled()
+            click("Discard draft")
+            click("Discard")
+            say("Version 3 · Approved")
             review(4, ["Mark disputed"], 1)
             snap("05-dispute")
             click("Brief")
