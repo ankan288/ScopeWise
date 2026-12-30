@@ -1,11 +1,11 @@
 # ScopeWise verification record
 
-30 December 2026 · [PR #9 and current checks](https://github.com/ankan288/ScopeWise/pull/9/checks) · Python 3.12, Node 24, isolated SQLite databases and Chromium
+30 December 2026 · [Hosting integration checks](https://github.com/ankan288/ScopeWise/actions/workflows/verify.yml?query=branch%3Astack%2F5-ai) · Python 3.12, Node 24, isolated SQLite and PostgreSQL databases and Chromium
 
 | Check | Result |
 |---|---|
-| FastAPI and storage | 81 tests passed on Python 3.12 |
-| React helpers | 11 tests passed on Node 24 |
+| FastAPI and storage | 86 tests passed with TEST_DATABASE_URL set on Python 3.12 |
+| React helpers | 12 tests passed on Node 24 |
 | Production bundle | Type checking and Vite build passed |
 | Chromium | Two automated journeys passed, covering registration, login, browser refresh, version history, mobile layout, portal review, PDF export and deletion |
 | Data isolation | An anonymous visitor cannot list, open, save, share or delete projects. A second account cannot retrieve another account’s email through its project list, open its project or revoke its link. Rotating the session key invalidates the previous token. |
@@ -22,6 +22,10 @@
 | Can you also make an Android app? | Scope |
 | We don’t need a cart, but please add an Android app. | Scope only |
 | No payment needed. Can you add checkout? | Payment on the second sentence |
+
+## Hosted architecture tests
+
+The local integration suite used a disposable PostgreSQL server. It exercised competing reviewers, account isolation, owner reminders, SQLite import and refusal to overwrite an existing target. The browser scenario used a simulated R2 store and Resend transport. SDK stubs checked the private object key and download bytes. AI tests used synthetic Gemini and Groq results. These checks do not establish hosted database connectivity, live storage, email delivery or real model quality.
 
 ## Additional checks
 

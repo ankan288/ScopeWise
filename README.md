@@ -6,7 +6,7 @@ ScopeWise helps a freelancer turn a website request into a versioned brief. Revi
 
 Sign in to access your own projects. Every new account starts as an editor, including the first. Editors and owners can create, change and delete their own projects. Viewers have read-only access. Existing role assignments are preserved. If role administration is needed, verify the account offline and run `python provision_owner.py EMAIL` from api/ against the intended database. Accounts never share a project list. Reviewers use a version-specific link. A typed name is not identity verification.
 
-Use the same origin for the app and API. Login is required for every workspace action, including fixture mode. The old REQUIRE_AUTH switch no longer bypasses login. The password recovery link is hidden. Sessions use a keyed digest stored in SQLite. Render generates SESSION_SECRET for new Blueprint deployments. For an existing service, set SESSION_SECRET once in the service environment using a private random value generated with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Keep the value out of Git. Local runs without a configured secret use a fresh process key. Restarting with a new key or upgrading from the previous session format requires another login. Use HTTPS and COOKIE_SECURE=true in production. The Render blueprint uses a persistent disk at /var/data and one Docker instance. Check hosting costs before deploying.
+Use the same origin for the app and API. Login is required for every workspace action, including fixture mode. The old REQUIRE_AUTH switch no longer bypasses login. The password recovery link is hidden. Sessions use a keyed digest stored in the active database. Render generates SESSION_SECRET for new Blueprint deployments. For an existing service, set SESSION_SECRET once in the service environment using a private random value generated with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Keep the value out of Git. Local runs without a configured secret use a fresh process key. Restarting with a new key or upgrading from the previous session format requires another login. Use HTTPS and COOKIE_SECURE=true in production. The hosted Blueprint requires Neon PostgreSQL. Preserve any legacy disk until the migration is verified. Check hosting costs before deploying.
 
 ## Round 2
 
@@ -20,7 +20,7 @@ See the [submission record](evidence/submission.md), [test results](evidence/TES
 
 On Linux or macOS, run `python3.12 start.py` from the extracted folder. If you prefer a manual start, use the instructions below. Do not open web/dist/index.html directly. FastAPI serves both the compiled UI and the API. It tries port 8000 by default. The local launcher picks an available port if that one is occupied.
 
-**Data handling** — Drafts stay in the current tab. Saved versions, client details, comments and approval links persist in SQLite at `api/scopewise.db` on a fresh installation. Use `SCOPEWISE_DB_PATH` to select a database. Use **Projects → Open** after a refresh. Reset clears the workspace. Deleting a project removes its history and links from the database. Keep the database outside the web root and source control.
+**Data handling** — Drafts stay in the current tab. Saved versions, client details, comments and approval links persist in Neon when hosted. The local demo uses SQLite at `api/scopewise.db` on a fresh installation. Use `SCOPEWISE_DB_PATH` to select a database. Use **Projects → Open** after a refresh. Reset clears the workspace. Deleting a project removes its history and links from the database. Keep the database outside the web root and source control.
 
 ### Upgrading an existing installation
 
@@ -59,17 +59,19 @@ For a manual entry choose the relevant decision, select **Edit**, set the status
 
 Compare a new reply with an established brief. Payment and deadline terms inside declined requests are ignored. An Android app counts as added scope. Live mode merges keyword matches with model suggestions, checks quoted text against the original reply and filters negated evidence. A later affirmative request can still raise an alert. These English rules are advisory and may miss complex wording.
 
-## Enable Gemini
+## Enable Gemini and Groq
 
 Copy `api/.env.example` to `api/.env`. Set the following values locally and restart the service. Existing environment variables take precedence. Never commit this file or use a browser-prefixed variable for the key.
 
 ```dotenv
 APP_MODE=live
 GEMINI_API_KEY=your_server_side_key
+GROQ_API_KEY=your_server_side_fallback_key
+GROQ_MODEL=openai/gpt-oss-120b
 GEMINI_MODEL=gemini-3-flash-preview
 ```
 
-The example value matches the repository configuration. Use a model accessible to your Google account that supports structured JSON output. The default model ID is configurable. Live mode sends the fictional conversation, catalog and current decisions to Google. A second request checks candidate meanings against the source. Exact matching, validation and readiness run in Python. A failed call leaves the previous version intact. The live badge reports configuration only. To confirm provider access, use the optional smoke test below. Requests may consume provider quota.
+The example value matches the repository configuration. Use a model accessible to your Google account that supports structured JSON output. The default model ID is configurable. Live mode can send the submitted conversation, catalog and decisions to Google and the configured Groq fallback. Obtain consent before submitting client data. A second request checks candidate meanings against the source. Exact matching, validation and readiness run in Python. A failed call leaves the previous version intact. The live badge reports configuration only. To confirm provider access, use the optional smoke test below. Requests may consume provider quota.
 
 | APP_MODE | Behaviour |
 |---|---|
@@ -97,7 +99,7 @@ npm run test:ci
 npm run dev
 ```
 
-Vite proxies /health and /v1 to the local API. To update the bundled app, run `npm run build` inside web/ and restart FastAPI. For separate hosts, set VITE_API_BASE_URL at build time and set the backend ALLOWED_ORIGIN to the exact UI origin. Production keys belong only on the server.
+Vite proxies /health and /v1 to the local API. To update the bundled app, run `npm run build` inside web/ and restart FastAPI. For Vercel, set RENDER_API_ORIGIN in Vercel and keep VITE_API_BASE_URL empty to preserve the same browser origin for cookie sessions. Production keys belong only on the server.
 
 ## Browser and live verification
 
@@ -123,13 +125,13 @@ docker build -t briefready:0.1.0 .
 docker run --rm -v scopewise-data:/data -p 127.0.0.1:8000:8000 briefready:0.1.0
 ```
 
-Pass `--env-file api/.env` before the image name to choose a mode. The container uses one service with the UI bundled. The Docker image writes to /data. The Render blueprint requires persistent storage. For durable links use an attached writable volume and set SCOPEWISE_DB_PATH to a file on it. Use one API instance with SQLite. The tested path is the local Python service. Set billing limits before public live access. The built-in live analysis throttle is per process.
+Pass `--env-file api/.env` before the image name to choose a mode. The container uses one service with the UI bundled. The Docker image writes to /data. Render uses DATABASE_URL. For local SQLite, attach a writable volume and set SCOPEWISE_DB_PATH to a file on it. Use one API instance with SQLite. The tested path is the local Python service. Set billing limits before public live access. The built-in live analysis throttle is per process.
 
 ## Project map
 
 | Path | Purpose |
 |---|---|
-| [api/app](api/app) | Strict Pydantic models, SQLite project storage, client portal, provider and readiness rules |
+| [api/app](api/app) | Strict Pydantic models, PostgreSQL and SQLite storage, client portal, provider and readiness rules |
 | [web/src](web/src) | React workspace, editor, version handling, copy and manual recovery |
 | [web/dist](web/dist) | Generated frontend served by FastAPI, excluded from Git |
 | [contracts](contracts), [prompts](prompts), [fixtures](fixtures) | Design contract, live system instructions and five fictional revisions |
@@ -147,13 +149,13 @@ The app supports one English website conversation of up to ten messages with 4,0
 * Open **Import a message or voice note** to preview UTF-8 chat exports, plain-text EML, DOCX paragraphs, PDF text from the first 20 pages, or screenshots. The server accepts up to 4 MiB. Trim the preview to 4,000 characters per message. For local installs, add Poppler (pdftotext) and Tesseract with English, Bengali and Hindi data to PATH. Docker includes them. Browser dictation depends on browser support. Consented recording uploads require live Gemini. Obtain client permission before sharing sensitive material.
 * In **Brief**, use **Change estimate, negotiation & documents**. Verify hours, rate, baseline and added days. The local quote uses whole currency units. AI suggestions in English, Hindi or Bengali use the configured live provider and never modify the quote automatically. Review the text templates before sending. Saving a change appends its terms and resets approval. A certificate records a named portal response only.
 * New approval links last 1 to 30 days, default 7. Existing links expire seven days after creation on upgrade. Keep links private. Anyone holding a valid link can view the version including source messages. Choose **Projects** to revoke a pending link, see review deadlines or draft a reminder in the local email client. Confirmed requirements can receive individual comments. A revision requires **Request changes**. The open brief checks for a client response every ten seconds while idle. The dashboard counts current approvals and saved revisions.
-* Set SMTP_HOST, SMTP_PORT (465 by default), SMTP_FROM and credentials in api/.env for notifications over implicit TLS. On the same host with the same database and environment, optionally schedule `cd api && python -m app.reminders` hourly. This sends owners one reminder in the final 24 hours of each pending review. Client reminders stay under user control.
-* Monitor /health for process and provider configuration and /ready for database access. Run a single instance with persistent SQLite storage. Back up the database before upgrades. Rebuild web/dist after switching branches. CI exercises the offline workflow and packages the built app. Live model output, microphone permissions, SMTP delivery and hosted storage require separate deployment checks.
+* Use RESEND_API_KEY and RESEND_FROM. Local installations can alternatively use SMTP over TLS. On the same host with the same database and environment, optionally schedule `cd api && python -m app.reminders` hourly. This sends owners one reminder in the final 24 hours of each pending review. Client reminders stay under user control.
+* Monitor /health for process and provider configuration and /ready for database access. Use persistent storage and a single instance when running SQLite. Back up the database before upgrades. Rebuild web/dist after switching branches. CI exercises the offline workflow and packages the built app. Live model output, microphone permissions, SMTP delivery and hosted storage require separate deployment checks.
 
 ## Release and deployment checks
 
 Use the **ScopeWise-demo** artifact from the latest successful [verification run](https://github.com/ankan288/ScopeWise/actions/workflows/verify.yml). Extract the inner ScopeWise.zip before launching. It contains web/dist. A GitHub source archive requires a frontend build.
 
-For an existing Render service, enter SMTP_HOST, SMTP_PORT (465), SMTP_FROM, SMTP_USER and SMTP_PASSWORD in the private service environment. The Blueprint lists these keys, but does not supply credentials. Configure an implicit TLS provider and verify the sender account before trying delivery. The password reset link stays hidden. Before inviting testers, verify the existing roles and the /var/data disk. Rebuilding the image alone does not migrate a database from /tmp.
+For Render, follow [production setup](docs/hosting.md). The password reset link remains hidden. Confirm the database migration, email sender and access settings before sharing the deployment.
 
 When analysis falls back to manual review, custom replies are still checked against confirmed decisions using the keyword rules. Manual review skips model calls. See the [release record](evidence/submission.md) for limitations.

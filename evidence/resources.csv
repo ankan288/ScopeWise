@@ -24,3 +24,8 @@ Browser speech API,Dictation,Browser dependent,May contact external service
 SMTP,Optional owner notifications,Implicit TLS,Operator configured
 GitHub Actions,Testing and demo recording,verify.yml,Uses synthetic projects
 FFmpeg,Demo encoding,Ubuntu package,MP4
+Vercel,Frontend and reverse proxy,web/vercel.mjs,Requires Render origin
+Render,Container hosting,render.yaml,Requires private service variables
+Neon,PostgreSQL database,psycopg 3.3.11,Disposable local PostgreSQL test
+Cloudflare R2,Private originals,boto3 1.45.10,S3 client stubs
+Resend,Transactional mail,HTTPS POST /emails,Simulated acceptance and rejection

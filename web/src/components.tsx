@@ -217,7 +217,7 @@ export function Entry({
           <span>
             Use fictional data only.{' '}
             {live
-              ? 'Live analysis sends text to Gemini.'
+              ? 'Live analysis sends text to Gemini and may use a configured fallback provider.'
               : 'Saved versions stay on the server.'}
           </span>
         </div>
