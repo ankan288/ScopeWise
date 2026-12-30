@@ -13,7 +13,7 @@ from . import mail, files
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
+from .static_assets import FrontendAssets, IMMUTABLE
 from .contracts import (
     ROOT,
     Analysis, Advice, Suggestion,
@@ -132,7 +132,15 @@ async def protect(request: Request, call_next):
     response = await call_next(request)
     response.headers.update(
         {
-            "Cache-Control": "no-store",
+            # Only successful, fingerprinted public static assets may be cached.
+            # Auth, client approvals, projects and API errors remain no-store.
+            "Cache-Control": (
+                IMMUTABLE
+                if request.url.path.startswith("/assets/")
+                and response.status_code in (200, 206, 304)
+                and response.headers.get("Cache-Control") == IMMUTABLE
+                else "no-store"
+            ),
             "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "no-referrer",
             "X-Frame-Options": "DENY",
@@ -525,4 +533,4 @@ async def analyze(data: Analyze, request: Request):
 
 
 if (ROOT / "web/dist/index.html").is_file():
-    app.mount("/", StaticFiles(directory=ROOT / "web/dist", html=True), name="web")
+    app.mount("/", FrontendAssets(directory=ROOT / "web/dist", html=True), name="web")

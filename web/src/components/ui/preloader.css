@@ -26,6 +26,7 @@
   font-weight: 500;
   line-height: 1.2;
   text-align: center;
+  animation: scopewise-preloader-greeting 1s ease-out 0.2s both;
 }
 
 .scopewise-preloader__dot {
@@ -39,8 +40,32 @@
 
 .scopewise-preloader__curve {
   position: absolute;
-  inset: 0 0 auto;
+  inset: 100% 0 auto;
   width: 100%;
-  height: calc(100% + 300px);
+  height: 300px;
+  transform-origin: top center;
   pointer-events: none;
+}
+
+/* Match the original easing, fade, hold and curved upward exit. */
+.scopewise-preloader--exiting {
+  animation: scopewise-preloader-exit 0.8s cubic-bezier(0.76, 0, 0.24, 1) 0.2s both;
+}
+.scopewise-preloader--exiting .scopewise-preloader__curve {
+  animation: scopewise-preloader-flatten 0.7s cubic-bezier(0.76, 0, 0.24, 1) 0.3s both;
+}
+@keyframes scopewise-preloader-greeting {
+  from { opacity: 0; }
+  to { opacity: 0.75; }
+}
+@keyframes scopewise-preloader-exit {
+  from { transform: translateY(0); }
+  to { transform: translateY(-100%); }
+}
+@keyframes scopewise-preloader-flatten {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scopewise-preloader { display: none; }
 }

@@ -1,7 +1,10 @@
-import { useEffect, useState, type MouseEvent } from 'react'
+import { lazy, Suspense, useEffect, useState, type MouseEvent } from 'react'
 import { PUBLIC_PATHS, type LandingRoute } from './publicRoutes'
-import GhostFibers from './GhostFibers.jsx'
-import { FeatureShowcase, WorkflowShowcase } from './MarketingDetails'
+import { PageLoading } from './PageLoading'
+
+const GhostFibers = lazy(() => import('./GhostFibers.jsx'))
+const FeatureShowcase = lazy(() => import('./MarketingDetails').then(m => ({ default: m.FeatureShowcase })))
+const WorkflowShowcase = lazy(() => import('./WorkflowShowcase').then(m => ({ default: m.WorkflowShowcase })))
 import {
   ArrowRight,
   Menu,
@@ -13,6 +16,7 @@ type LandingProps = {
   onNavigate: (page: LandingRoute) => void
   onGetStarted: () => void
   onLogin: () => void
+  showBackground?: boolean
 }
 
 const NAV_ITEMS: { page: LandingRoute; label: string }[] = [
@@ -21,7 +25,7 @@ const NAV_ITEMS: { page: LandingRoute; label: string }[] = [
   { page: 'how-it-works', label: 'How It Works' },
 ]
 
-export function LandingPage({ page, onNavigate, onGetStarted, onLogin }: LandingProps) {
+export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackground = true }: LandingProps) {
   const [menuOpen, setMenuOpen] = useState(false)
 
   useEffect(() => setMenuOpen(false), [page])
@@ -51,7 +55,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin }: Landing
   return (
     <div className="landing-shell">
       <div className="landing-fibers" aria-hidden="true">
-        <GhostFibers
+        <Suspense fallback={null}>{showBackground && <GhostFibers
           glowColor="#8b5cf6"
           layers={3}
           twist={1.2}
@@ -62,7 +66,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin }: Landing
           intro={true}
           mouseInteraction={true}
           lightMode={true}
-        />
+        />}</Suspense>
       </div>
       <header className="landing-header">
         <div className="containerx between">
@@ -71,7 +75,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin }: Landing
             className="logo"
             onClick={(event) => navigate(event, 'landing')}
           >
-            <img src="/mark.svg" alt="" />
+            <img src="/mark.svg" width={40} height={40} alt="" />
             Scope<span>Wise</span>
           </a>
 
@@ -481,15 +485,17 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin }: Landing
               </div>
             </section>
           )}
-          {page === 'features' && <FeatureShowcase />}
-          {page === 'how-it-works' && <WorkflowShowcase />}
+          <Suspense fallback={<PageLoading />}>
+            {page === 'features' && <FeatureShowcase />}
+            {page === 'how-it-works' && <WorkflowShowcase />}
+          </Suspense>
         </div>
       </main>
 
       <footer className="landing-footer">
         <div className="containerx between wrap gap-3">
           <div className="logo">
-            <img src="/mark.svg" alt="" />
+            <img src="/mark.svg" width={40} height={40} alt="" />
             Scope<span>Wise</span>
           </div>
           <p className="small">
