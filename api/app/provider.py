@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import re
 
 import httpx
 import httpx2
@@ -85,6 +86,10 @@ SCHEMAS = {
 }
 
 
+def gemini_model():
+    return os.getenv("GEMINI_MODEL") or "gemini-3-flash-preview"
+
+
 async def gemini(stage, data):
     from google import genai
     from google.genai import errors, types
@@ -103,7 +108,7 @@ async def gemini(stage, data):
     try:
         async with genai.Client(api_key=key, http_options=opts).aio as client:
             result = await client.models.generate_content(
-                model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
+                model=gemini_model(),
                 contents=json.dumps(data, ensure_ascii=False),
                 config=config,
             )
@@ -240,47 +245,42 @@ _CREEP_RULES = [
 ]
 
 
-def _find_sentence(text: str, keyword: str) -> str | None:
-    lower = text.lower()
-    idx = lower.find(keyword)
-    if idx == -1:
-        return None
-    start = max(0, text.rfind(".", 0, idx) + 1)
-    end = text.find(".", idx)
-    sentence = text[start : (end + 1 if end != -1 else len(text))].strip()
-    if not sentence or len(sentence) > 500:
-        return text[max(0, idx - 20) : min(len(text), idx + 80)].strip()
-    return sentence
+def _matching_sentences(text: str, keywords):
+    # Keep exact source spans and allow a later request after a negated mention.
+    terms = "|".join(re.escape(k) for k in keywords)
+    pattern = re.compile(rf"\b(?:{terms})s?\b", re.IGNORECASE)
+    for match in re.finditer(r"[^.!?\n]+[.!?]?", text):
+        sentence = match.group().strip()
+        hit = pattern.search(sentence)
+        if hit:
+            start = max(0, hit.start() - 100) if len(sentence) > 500 else 0
+            yield sentence[start : start + 500]
 
 
 def _heuristic_creep(req: ScopeCreepRequest) -> list[ScopeCreepItem]:
     latest = req.messages[-1]
     prev = {d.field: d for d in req.current}
     alerts: list[ScopeCreepItem] = []
-    seen: set[str] = set()
     for field, severity, keywords, summary, impact in _CREEP_RULES:
         d = prev.get(field)
         if not d or d.status not in ("confirmed", "disputed"):
             continue
-        for kw in keywords:
-            quote = _find_sentence(latest.text, kw)
-            if quote and field not in seen:
-                # Avoid false positive when the message explicitly re-confirms an exclusion
-                if field == "commerce" and any(
-                    neg in quote.lower() for neg in ("no online", "no deposit", "no payment", "view-only")
-                ):
-                    continue
-                seen.add(field)
-                alerts.append(
-                    ScopeCreepItem(
-                        field=field,
-                        severity=severity,
-                        summary=summary[:240],
-                        impact=impact[:240],
-                        evidence=Evidence(source=latest.id, quote=quote[:500]),
-                    )
+        for quote in _matching_sentences(latest.text, keywords):
+            if field == "commerce" and any(
+                neg in quote.lower()
+                for neg in ("no online", "no deposit", "no payment", "view-only")
+            ):
+                continue
+            alerts.append(
+                ScopeCreepItem(
+                    field=field,
+                    severity=severity,
+                    summary=summary,
+                    impact=impact,
+                    evidence=Evidence(source=latest.id, quote=quote),
                 )
-                break
+            )
+            break
     return alerts
 
 
@@ -339,7 +339,7 @@ async def detect_scope_creep(req: ScopeCreepRequest, live: bool) -> ScopeCreepRe
             async with genai.Client(api_key=key, http_options=opts).aio as client:
                 res = await asyncio.wait_for(
                     client.models.generate_content(
-                        model=os.getenv("GEMINI_MODEL", "gemini-3-flash-preview"),
+                        model=gemini_model(),
                         contents=json.dumps(payload, ensure_ascii=False),
                         config=config,
                     ),

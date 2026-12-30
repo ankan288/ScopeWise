@@ -218,7 +218,7 @@ export function Entry({
             Use fictional data only.{' '}
             {live
               ? 'Live analysis sends text to Gemini.'
-              : 'Refreshing clears your session.'}
+              : 'Saved versions stay on the server.'}
           </span>
         </div>
         <button
@@ -245,7 +245,7 @@ export function Entry({
       </div>
       {live && (
         <p className="small mt-3">
-          Refreshing clears your session. Copy your brief before leaving.
+          Saved versions stay on the server. Refreshing discards unsaved edits.
         </p>
       )}
       {(reply || live || busy) && (

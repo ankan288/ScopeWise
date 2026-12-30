@@ -1,7 +1,8 @@
 """Extra review, keyboard, clipboard and version regression checks."""
 
 from pathlib import Path
-import os, sys, subprocess, time, urllib.request, socket
+import shutil
+import os, sys, subprocess, time, urllib.request, socket, tempfile
 from playwright.sync_api import sync_playwright, expect
 
 root = Path(__file__).resolve().parents[1]
@@ -11,6 +12,7 @@ with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
 base = f"http://127.0.0.1:{port}"
+db_dir = tempfile.TemporaryDirectory()
 proc = subprocess.Popen(
     [
         os.getenv("API_PYTHON", sys.executable),
@@ -24,7 +26,11 @@ proc = subprocess.Popen(
         "--no-access-log",
     ],
     cwd=root / "api",
-    env={**os.environ, "APP_MODE": "fixture"},
+    env={
+        **os.environ,
+        "APP_MODE": "fixture",
+        "BRIEFREADY_DB_PATH": str(Path(db_dir.name) / "browser.db"),
+    },
 )
 try:
     for _ in range(200):
@@ -90,22 +96,21 @@ try:
             )
             print(f"v{v}: blockers={count}", flush=True)
 
-
         try:
             page.goto(base)
             say("Demo mode")
-            for bad in ["   ","w"*4001]:
+            for bad in ["   ", "w" * 4001]:
                 page.locator("#message").fill(bad)
                 click("Analyse request")
                 expect(page.get_by_role("alert")).to_be_visible()
-                assert page.locator("#message").input_value()==bad
+                assert page.locator("#message").input_value() == bad
             click("Load bakery example")
             click("Analyse request")
             click("Edit")
-            dialog=page.get_by_role("dialog")
+            dialog = page.get_by_role("dialog")
             dialog.get_by_role("checkbox").check()
-            original=dialog.get_by_label("Interpretation").input_value()
-            dialog.get_by_label("Interpretation").fill(original+" Additional claim.")
+            original = dialog.get_by_label("Interpretation").input_value()
+            dialog.get_by_label("Interpretation").fill(original + " Additional claim.")
             expect(btn("Apply decision")).to_be_disabled()
             dialog.get_by_label("Interpretation").fill(original)
             dialog.get_by_role("checkbox").check()
@@ -119,38 +124,137 @@ try:
             assert "design reference" in page.evaluate("navigator.clipboard.readText()")
             page.get_by_label("Include Design reference").uncheck()
             click("Copy questions")
-            assert "design reference" not in page.evaluate("navigator.clipboard.readText()")
-            print("Input limits, edit recheck and clipboard overwrite passed",flush=True)
-            review(2,["Confirm"]*3,2)
-            review(3,["Confirm"]*4,0)
+            assert "design reference" not in page.evaluate(
+                "navigator.clipboard.readText()"
+            )
+            print(
+                "Input limits, edit recheck and clipboard overwrite passed", flush=True
+            )
+            review(2, ["Confirm"] * 3, 2)
+            review(3, ["Confirm"] * 4, 0)
             for _ in range(2):
                 click("Copy brief")
-                draft=page.evaluate("navigator.clipboard.readText()")
-                assert all(k in draft for k in ("For client review","₹25,000","15 February 2027","Exclude online ordering","brand guide","phone link"))
-            click("Record approval")
-            click("Client approved this version")
+                draft = page.evaluate("navigator.clipboard.readText()")
+                assert all(
+                    k in draft
+                    for k in (
+                        "For client review",
+                        "₹25,000",
+                        "15 February 2027",
+                        "Exclude online ordering",
+                        "brand guide",
+                        "phone link",
+                    )
+                )
+            click("Edit project and client details")
+            dialog.get_by_label("Project name").fill("Cancelled title")
+            click("Cancel")
+            click("Edit project and client details")
+            expect(dialog.get_by_label("Project name")).to_have_value("Bakery website")
+            dialog.get_by_label("Client name").fill("Asha Rao")
+            click("Save details")
+            expect(dialog).to_have_count(0)
+
+            # Each new page below has a separate browser context.
+            def respond(action, result, note):
+                click("Client portal")
+                url = page.get_by_label("Approval link").input_value()
+                assert url.startswith(base + "/?portal=")
+                expect(dialog).to_contain_text("only works on this computer")
+                click("Copy portal link")
+                assert page.evaluate("navigator.clipboard.readText()") == url
+                click("Close")
+                client = browser.new_page()
+                client.on("pageerror", lambda error: errors.append(str(error)))
+                client.goto(url)
+                client.get_by_label("Your name").fill("Asha Rao")
+                client.get_by_label("Notes or requested changes").fill(note)
+                client.get_by_role("button", name=action, exact=True).click()
+                expect(client.locator("body")).to_contain_text(result)
+                client.reload()
+                expect(client.locator("body")).to_contain_text(result)
+                expect(client.get_by_label("Your name")).to_have_count(0)
+                client.close()
+                click("Refresh client response")
+                return url
+
+            respond(
+                "Approve Version 3",
+                "Approved by Asha Rao",
+                "Confirmed. " * 160 + "Final note.",
+            )
+            say("Version 3 · Approved")
+            with page.expect_download() as download:
+                click("Export PDF")
+            pdf = images / "approval.pdf"
+            download.value.save_as(pdf)
+            assert pdf.read_bytes().startswith(b"%PDF")
+            if shutil.which("pdftotext"):
+                contents = subprocess.check_output(
+                    ["pdftotext", str(pdf), "-"], text=True
+                )
+                for expected in ("INR 25,000", "Asha Rao", "Final note."):
+                    assert expected in contents, expected
+            print("Isolated client approval and PDF passed", flush=True)
             click("Edit decisions")
             click("Edit")
-            dialog.get_by_label("Interpretation").fill("Bakery site with an online menu and contact page.")
+            dialog.get_by_label("Interpretation").fill(
+                "Bakery site with an online menu and contact page."
+            )
             dialog.get_by_role("checkbox").check()
             click("Apply decision")
             page.get_by_role("checkbox").check()
             click("Save version 4")
             say("Version 4 · Ready for client review")
             expect(btn("Record approval")).to_be_enabled()
-            print("Copy and edit of approved version passed",flush=True)
-            page.set_viewport_size({"width":360,"height":800})
-            page.evaluate("Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true})")
+            print("Copy and edit of approved version passed", flush=True)
+            page.set_viewport_size({"width": 360, "height": 800})
+            page.evaluate(
+                "Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true})"
+            )
             btn("Copy brief").focus()
             page.keyboard.press("Enter")
             expect(page.get_by_label("Text to copy")).to_be_visible()
             page.keyboard.press("Escape")
             expect(dialog).to_have_count(0)
             assert page.evaluate("document.documentElement.scrollWidth<=360")
-            assert not errors,errors
-            print("PASS | keyboard clipboard fallback and phone layout",flush=True)
+            page.set_viewport_size({"width": 1440, "height": 940})
+            page.reload()
+            click("Projects")
+            page.get_by_label("Search projects or clients").fill("Asha Rao")
+            click("Open")
+            say("Version 4 · Ready for client review")
+            url = respond(
+                "Request changes", "Changes requested by Asha Rao", "Revise the menu"
+            )
+            expect(page.locator("body")).to_contain_text("Revise the menu")
+            expect(btn("Record approval")).to_be_disabled()
+            expect(btn("Client portal")).to_have_count(0)
+            click("Projects")
+            page.once("dialog", lambda dialog: dialog.accept())
+            page.route(
+                "**/v1/projects/*",
+                lambda r: r.fulfill(
+                    status=503, json={"message": "Could not delete project."}
+                ),
+                times=1,
+            )
+            click("Delete Bakery website")
+            expect(page.get_by_role("alert")).to_contain_text("Could not delete")
+            page.once("dialog", lambda dialog: dialog.accept())
+            click("Delete Bakery website")
+            expect(page.locator("body")).to_contain_text("No saved projects yet")
+            page.goto(url)
+            expect(page.get_by_role("alert")).to_contain_text("Approval link not found")
+            print(
+                "Request changes, failed delete, deletion and link retirement passed",
+                flush=True,
+            )
+            assert not errors, errors
+            print("PASS | keyboard clipboard fallback and phone layout", flush=True)
         finally:
             browser.close()
 finally:
     proc.terminate()
     proc.wait(timeout=20)
+    db_dir.cleanup()

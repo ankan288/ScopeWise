@@ -7,7 +7,23 @@ from pathlib import Path
 import secrets
 import sqlite3
 
-from .contracts import ROOT
+from .contracts import ROOT, Snapshot
+
+
+class Conflict(Exception):
+    """A normal state transition that requires the workspace to refresh."""
+
+
+def _current_approval(row):
+    return row["version"] if row["approved_version"] == row["version"] else None
+
+
+def _close_old_links(conn, project_id, version, approved):
+    conn.execute(
+        """UPDATE portals SET status='superseded'
+           WHERE project_id=? AND status='pending' AND (version != ? OR ?)""",
+        (project_id, version, bool(approved)),
+    )
 
 
 def db_path() -> Path:
@@ -38,9 +54,13 @@ def _connect() -> sqlite3.Connection:
     )
     cols = {r[1] for r in conn.execute("PRAGMA table_info(projects)").fetchall()}
     if "client_name" not in cols:
-        conn.execute("ALTER TABLE projects ADD COLUMN client_name TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE projects ADD COLUMN client_name TEXT NOT NULL DEFAULT ''"
+        )
     if "client_email" not in cols:
-        conn.execute("ALTER TABLE projects ADD COLUMN client_email TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "ALTER TABLE projects ADD COLUMN client_email TEXT NOT NULL DEFAULT ''"
+        )
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS portals (
@@ -69,7 +89,7 @@ def list_projects() -> dict:
             """
             SELECT p.id, p.title, p.client_name, p.client_email, p.score, p.ready,
                    p.version, p.approved_version, p.updated_at,
-                   (SELECT COUNT(*) FROM portals pt WHERE pt.project_id = p.id AND pt.status = 'pending') AS pending_approvals
+                   (SELECT COUNT(*) FROM portals pt WHERE pt.project_id = p.id AND pt.version = p.version AND pt.status = 'pending') AS pending_approvals
             FROM projects p
             ORDER BY p.updated_at DESC
             """
@@ -80,7 +100,7 @@ def list_projects() -> dict:
                    p.title AS project_title, p.client_name, p.client_email
             FROM portals pt
             JOIN projects p ON p.id = pt.project_id
-            WHERE pt.status = 'pending'
+            WHERE pt.status = 'pending' AND pt.version = p.version
             ORDER BY pt.created_at DESC
             """
         ).fetchall()
@@ -94,7 +114,7 @@ def list_projects() -> dict:
                 "score": r["score"],
                 "ready": bool(r["ready"]),
                 "version": r["version"],
-                "approved_version": r["approved_version"],
+                "approved_version": _current_approval(r),
                 "pending_approvals": r["pending_approvals"],
                 "updated_at": r["updated_at"],
             }
@@ -129,7 +149,7 @@ def get_project(project_id: str) -> dict | None:
         "score": row["score"],
         "ready": bool(row["ready"]),
         "version": row["version"],
-        "approved_version": row["approved_version"],
+        "approved_version": _current_approval(row),
         "updated_at": row["updated_at"],
         "history": data.get("history", []),
         "portals": [dict(p) for p in portals],
@@ -143,13 +163,47 @@ def save_project(
     score: int,
     ready: bool,
     version: int,
-    approved_version: int | None,
     client_name: str = "",
     client_email: str = "",
 ) -> dict:
-    updated_at = _now()
-    payload = json.dumps({"history": history}, ensure_ascii=False)
     with _connect() as conn:
+        # Serialize with portal submissions, including a response from another browser.
+        conn.execute("BEGIN IMMEDIATE")
+        old = conn.execute(
+            "SELECT data_json FROM projects WHERE id=?", (project_id,)
+        ).fetchone()
+        saved = json.loads(old["data_json"])["history"] if old else []
+        stale = "A saved version has changed. Reopen the project before saving."
+        if len(saved) > len(history):
+            raise Conflict(stale)
+        for i, snap in enumerate(history):
+            before = saved[i] if i < len(saved) else None
+            if before:
+                if any(
+                    before.get(k) != snap.get(k)
+                    for k in ("messages", "decisions", "version", "ready", "blockers")
+                ):
+                    raise Conflict(stale)
+                if before.get("approved"):
+                    # An owner's earlier browser state cannot erase portal sign-off.
+                    history[i] = before
+                    continue
+            if snap.get("approvedBy") or snap.get("approvalComment"):
+                raise Conflict("Only a client response can record client details.")
+            if snap.get("approved"):
+                if snap["version"] != version or not before:
+                    raise Conflict("Record approval only on the current saved version.")
+                if conn.execute(
+                    "SELECT 1 FROM portals WHERE project_id=? AND version=? AND status='changes_requested'",
+                    (project_id, version),
+                ).fetchone():
+                    raise Conflict(
+                        "The client requested changes. Save a new version first."
+                    )
+        approved_version = version if history[-1].get("approved") else None
+        _close_old_links(conn, project_id, version, approved_version)
+        updated_at = _now()
+        payload = json.dumps({"history": history}, ensure_ascii=False)
         conn.execute(
             """
             INSERT INTO projects (id, title, client_name, client_email, data_json, score, ready, version, approved_version, updated_at)
@@ -181,6 +235,7 @@ def save_project(
         conn.commit()
     return {
         "id": project_id,
+        "history": history,
         "title": title,
         "client_name": client_name.strip(),
         "client_email": client_email.strip(),
@@ -201,14 +256,31 @@ def delete_project(project_id: str) -> bool:
 
 
 def create_portal(project_id: str, version: int) -> dict | None:
-    proj = get_project(project_id)
-    if not proj:
-        return None
-    if not any(s.get("version") == version for s in proj["history"]):
-        return None
-    token = secrets.token_urlsafe(12)
-    created_at = _now()
     with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        project = conn.execute(
+            "SELECT * FROM projects WHERE id=?", (project_id,)
+        ).fetchone()
+        if project is None:
+            return None
+        latest = Snapshot.model_validate(
+            json.loads(project["data_json"])["history"][-1]
+        )
+        if latest.version != version or not latest.ready or latest.approved:
+            raise Conflict("Only the latest ready, unapproved version can be shared.")
+        existing = conn.execute(
+            """SELECT * FROM portals WHERE project_id=? AND version=?
+               AND status!='superseded' ORDER BY created_at DESC LIMIT 1""",
+            (project_id, version),
+        ).fetchone()
+        if existing:
+            if existing["status"] != "pending":
+                raise Conflict(
+                    "The client already responded. Review the response and save a revision."
+                )
+            return dict(existing)
+        token = secrets.token_urlsafe(24)
+        created_at = _now()
         conn.execute(
             """
             INSERT INTO portals (token, project_id, version, created_at, status)
@@ -228,9 +300,7 @@ def create_portal(project_id: str, version: int) -> dict | None:
 
 def get_portal(token: str) -> dict | None:
     with _connect() as conn:
-        row = conn.execute(
-            "SELECT * FROM portals WHERE token = ?", (token,)
-        ).fetchone()
+        row = conn.execute("SELECT * FROM portals WHERE token = ?", (token,)).fetchone()
     if not row:
         return None
     proj = get_project(row["project_id"])
@@ -241,12 +311,19 @@ def get_portal(token: str) -> dict | None:
     )
     if not snapshot:
         return None
+    status = row["status"]
+    if status == "pending" and (
+        proj["version"] != row["version"]
+        or snapshot.get("approved")
+        or not snapshot.get("ready")
+    ):
+        status = "superseded"
     return {
         "token": row["token"],
         "project_id": row["project_id"],
         "title": proj["title"],
         "version": row["version"],
-        "status": row["status"],
+        "status": status,
         "client_name": row["client_name"],
         "comment": row["comment"],
         "created_at": row["created_at"],
@@ -258,50 +335,54 @@ def get_portal(token: str) -> dict | None:
 def respond_portal(
     token: str, action: str, client_name: str, comment: str
 ) -> dict | None:
-    responded_at = _now()
-    status = "approved" if action == "approve" else "changes_requested"
     with _connect() as conn:
-        row = conn.execute(
-            "SELECT * FROM portals WHERE token = ?", (token,)
-        ).fetchone()
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT * FROM portals WHERE token=?", (token,)).fetchone()
         if not row:
             return None
-        proj_row = conn.execute(
-            "SELECT * FROM projects WHERE id = ?", (row["project_id"],)
+        project = conn.execute(
+            "SELECT * FROM projects WHERE id=?", (row["project_id"],)
         ).fetchone()
-        if not proj_row:
+        if project is None:
             return None
+        data = json.loads(project["data_json"])
+        snap = data["history"][-1]
+        current = Snapshot.model_validate(snap)
+        if (
+            row["status"] != "pending"
+            or row["version"] != current.version
+            or not current.ready
+            or current.approved
+        ):
+            raise Conflict(
+                "This link is no longer pending. Reload to see the current status."
+            )
+        responded_at = _now()
+        status = "approved" if action == "approve" else "changes_requested"
         conn.execute(
-            """
-            UPDATE portals
-            SET status = ?, client_name = ?, comment = ?, responded_at = ?
-            WHERE token = ?
-            """,
+            """UPDATE portals SET status=?,client_name=?,comment=?,responded_at=?
+                        WHERE token=?""",
             (status, client_name.strip(), comment.strip(), responded_at, token),
         )
-        data = json.loads(proj_row["data_json"])
-        history = data.get("history", [])
-        approved_version = proj_row["approved_version"]
-        if action == "approve":
-            for snap in history:
-                if snap.get("version") == row["version"]:
-                    snap["approved"] = responded_at
-                    snap["approvedBy"] = client_name.strip()
-                    if comment.strip():
-                        snap["approvalComment"] = comment.strip()
-                    approved_version = row["version"]
+        # Older installations may have issued multiple links for the same version.
         conn.execute(
-            """
-            UPDATE projects
-            SET data_json = ?, approved_version = ?, updated_at = ?
-            WHERE id = ?
-            """,
+            "UPDATE portals SET status='superseded' WHERE project_id=? AND status='pending'",
+            (project["id"],),
+        )
+        approved_version = None
+        if action == "approve":
+            snap.update(approved=responded_at, approvedBy=client_name.strip())
+            if comment.strip():
+                snap["approvalComment"] = comment.strip()
+            approved_version = current.version
+        conn.execute(
+            """UPDATE projects SET data_json=?, approved_version=?, updated_at=?
+                        WHERE id=?""",
             (
-                json.dumps({"history": history}, ensure_ascii=False),
+                json.dumps(data, ensure_ascii=False),
                 approved_version,
                 responded_at,
-                row["project_id"],
+                project["id"],
             ),
         )
-        conn.commit()
     return get_portal(token)

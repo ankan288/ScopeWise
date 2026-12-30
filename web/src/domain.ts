@@ -78,7 +78,7 @@ export type PortalData = {
   project_id: string
   title: string
   version: number
-  status: 'pending' | 'approved' | 'changes_requested'
+  status: 'pending' | 'approved' | 'changes_requested' | 'superseded'
   client_name?: string
   comment?: string
   created_at: string
@@ -236,6 +236,7 @@ export function compareSnapshots(base: Snapshot, target: Snapshot) {
     const changed =
       oldRow.status !== newRow.status ||
       oldRow.value !== newRow.value ||
+      oldRow.question !== newRow.question ||
       oldRow.priority !== newRow.priority ||
       JSON.stringify(oldRow.evidence) !== JSON.stringify(newRow.evidence)
     return {
@@ -252,4 +253,18 @@ export function compareSnapshots(base: Snapshot, target: Snapshot) {
     newMessages: target.messages.slice(base.messages.length),
     diffs,
   }
+}
+
+export function portalLink(page: string, token: string) {
+  const url = new URL(page)
+  url.search = ''
+  url.hash = ''
+  url.searchParams.set('portal', token)
+  return url.toString()
+}
+
+export function localLink(page: string) {
+  return ['127.0.0.1', 'localhost', '[::1]', '0.0.0.0'].includes(
+    new URL(page).hostname,
+  )
 }

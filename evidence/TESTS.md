@@ -1,3 +1,20 @@
+# ScopeWise verification record
+
+**30 December 2026** · Local Linux environment · Python 3.12.16 · Node 24.24 · Chromium 143 · Playwright 1.62.0
+
+| Check | Observed result |
+|---|---|
+| Backend | 50 tests passed. Coverage includes source validation, 30-version payloads, failed writes, concurrent reviewers, stale histories, per-version approval, CORS and quote selection. |
+| Frontend | 10 tests passed. Coverage includes scoring, evidence, comparisons, link construction and local address detection. |
+| Production bundle | TypeScript and Vite passed. Vite warned about the main JavaScript chunk exceeding 500 kB. Verify the checked-in assets with `sha256sum -c evidence/BUILD.txt` from the root. |
+| Browser workflow | The bakery journey produced 5, 2, 0, 1 and 0 blockers. History retained version 3 approval. Simulated check and storage failures retained the draft. The 360 px layout, clipboard fallback, keyboard controls and reset passed. |
+| Portal | A separate browser context opened the copied URL, submitted approval and reloaded the result. A later revision received a change request. The owner refreshed to see the note. Failed deletion kept the project visible. Successful deletion retired its link. |
+| PDF | The downloaded two-page approval PDF contained INR 25,000, the reviewer name and the final line of a long comment, checked using pdftotext. |
+
+These are automated tests with fictional inputs and temporary databases. The Google SDK used a stubbed HTTP transport. No live model output, public deployment, separate physical devices, Docker runtime, Windows launch, GitHub invitation or human user study was verified. The screenshots below document the earlier build.
+
+---
+
 # BriefReady 0.1.0 • Verification record
 
 **29 December 2026** · Local Linux environment · Python 3.12.16 · Node 24.24 · Chromium 143 · Playwright 1.62.0
@@ -6,7 +23,7 @@
 
 | Check | Observed result |
 |---|---|
-| TypeScript and Vite production build | Passed. Bundled UI is in web/dist. Asset checksums are in BUILD.txt. |
+| TypeScript and Vite production build | Passed. Bundled UI is in web/dist. |
 | FastAPI and provider tests | 35 passed. Includes strict validation, invalid historical references, quota response, maximum sizes, retry budget, unsupported statements, contradictory claims and both model passes. |
 | Frontend domain tests | 6 passed. Includes priority ordering, de-duplication, frozen earlier decisions, quote binding and copy formatting. |
 | Chromium against local FastAPI | Passed. Real DOM actions and HTTP calls used the prebuilt React UI. Demo mode replayed the fictional sample. |
