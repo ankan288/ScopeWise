@@ -1,5 +1,6 @@
 """Wire models and cross-field invariants for stateless review."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 from pathlib import Path
 import csv
@@ -192,7 +193,8 @@ def readiness_score(decisions: list[Decision]) -> dict:
             earned += 0.25 * w
         elif d.status == "disputed":
             disputes += 1
-    raw = round((earned / total) * 100) if total else 0
+    # Match JavaScript Math.round for half points in the workspace.
+    raw = int((earned / total) * 100 + 0.5) if total else 0
     penalty = disputes * 15
     score = max(0, min(100, raw - penalty))
     return {
@@ -215,6 +217,13 @@ class ScopeCreepItem(Model):
 class ScopeCreepRequest(Context):
     current: list[Decision] = Field(min_length=8, max_length=8)
 
+    @model_validator(mode="after")
+    def previous_context(self):
+        if len(self.messages) < 2:
+            raise ValueError("a reply is required")
+        validate_rows(self.current, self.messages[:-1])
+        return self
+
 
 class ScopeCreepResponse(Model):
     request_id: str
@@ -222,13 +231,44 @@ class ScopeCreepResponse(Model):
     mode: Literal["live", "heuristic"]
 
 
-class ProjectSave(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+class Snapshot(Check):
+    # Reuse the exact validation applied to /v1/check for every saved version.
+    request_id: Literal["snapshot"] = Field(default="snapshot", exclude=True)
+    blockers: list[Key]
+    ready: bool
+    approved: str | None = None
+    approvedBy: str | None = Field(default=None, max_length=120)
+    approvalComment: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def verify_state(self):
+        expected = readiness(self)
+        if self.ready != expected.ready or self.blockers != expected.blockers:
+            raise ValueError("inconsistent readiness")
+        if self.approved is not None:
+            if not self.ready or datetime.fromisoformat(self.approved).tzinfo is None:
+                raise ValueError("invalid approval")
+        elif self.approvedBy or self.approvalComment:
+            raise ValueError("missing approval")
+        return self
+
+
+class ProjectSave(Model):
     id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")
-    title: str = Field(min_length=1, max_length=120)
+    title: str = Field(pattern=r"\S", max_length=120)
     client_name: str = Field(default="", max_length=120)
     client_email: str = Field(default="", max_length=160)
-    history: list[dict] = Field(min_length=1, max_length=30)
+    history: list[Snapshot] = Field(min_length=1, max_length=30)
+
+    @model_validator(mode="after")
+    def chronology(self):
+        for old, new in zip(self.history, self.history[1:]):
+            if (
+                new.version != old.version + 1
+                or new.messages[: len(old.messages)] != old.messages
+            ):
+                raise ValueError("invalid version history")
+        return self
 
 
 class PortalCreate(Model):

@@ -49,6 +49,8 @@ import {
   formatBrief,
   readinessScore,
   compareSnapshots,
+  portalLink,
+  localLink,
   type Output,
   type Stage,
   type Snapshot,
@@ -84,6 +86,23 @@ const modeNames = {
   offline: 'Offline review',
   loading: 'Connecting',
 }
+function publicAppUrl() {
+  try {
+    const url = new URL(
+      import.meta.env.VITE_PUBLIC_APP_URL || window.location.href,
+    )
+    if (
+      ['https:', 'http:'].includes(url.protocol) &&
+      !url.username &&
+      !url.password
+    )
+      return url.href
+  } catch {
+    // Fall back to the current deployment when the configured URL is invalid.
+  }
+  return window.location.href
+}
+const publicPage = publicAppUrl()
 const goTop = () => window.scrollTo(0, 0)
 
 function App() {
@@ -102,7 +121,7 @@ function App() {
   const [skip, setSkip] = useState<Key[]>([])
   const [waitUntil, setWait] = useState(0)
   const [projectId, setProjectId] = useState(
-    () => 'proj-' + (crypto.randomUUID?.().slice(0, 8) || Date.now()),
+    () => 'proj-' + (crypto.randomUUID?.() || Date.now()),
   )
   const [dashboard, setDashboard] = useState(false)
   const [projects, setProjects] = useState<ProjectSummary[]>([])
@@ -122,19 +141,23 @@ function App() {
     new URLSearchParams(window.location.search).get('portal'),
   )
   const [portalData, setPortalData] = useState<PortalData | null>(null)
+  const [feedback, setFeedback] = useState<PortalData | null>(null)
+  const [details, setDetails] = useState({ title: '', name: '', email: '' })
+  const [projectError, setProjectError] = useState('')
+  const [working, setWorking] = useState(false)
   const [portalName, setPortalName] = useState('')
   const [portalComment, setPortalComment] = useState('')
   const [portalBusy, setPortalBusy] = useState(false)
   const [portalErr, setPortalErr] = useState('')
   const controller = useRef<AbortController | null>(null)
   const current = history.at(-1)
-  const version = history.length + 1
+  const version = (current?.version || 0) + 1
   const messages = current?.messages || []
   const starting = !stage && (!current || reply)
   const isSample = (stage?.messages || messages)[0]?.text === demo[0].text
   const project =
     customTitle.trim() || (isSample ? 'Bakery website' : 'Website project')
-  const dirty = !!(current || stage || text)
+  const dirty = !!(stage || text || working)
   const apimode = mode === 'offline' || mode === 'manual'
   const rows = stage?.rows || current?.decisions || []
   const unchanged =
@@ -162,101 +185,162 @@ function App() {
     return () => ctrl.abort()
   }, [])
   useEffect(() => {
-    if (!portalToken) {
-      setPortalData(null)
+    setPortalData(null)
+    setPortalName('')
+    setPortalComment('')
+    setPortalErr('')
+    if (!portalToken) return
+    if (!/^[a-zA-Z0-9_-]+$/.test(portalToken)) {
+      setPortalErr('This approval link is incomplete. Ask for a new link.')
       return
     }
     const ctrl = new AbortController()
     request('/v1/portal/' + portalToken, ctrl.signal)
       .then((d) => {
+        if (ctrl.signal.aborted) return
         setPortalData(d)
         setPortalErr('')
       })
-      .catch((e) => setPortalErr(e.message || 'Approval link not found.'))
+      .catch((e) => {
+        if (!ctrl.signal.aborted)
+          setPortalErr(
+            e instanceof ApiError && e.code === 404
+              ? 'Approval link not found on this server. Ask the project owner for the current link.'
+              : 'Could not reach the approval service. Check the connection and try again.',
+          )
+      })
     return () => ctrl.abort()
   }, [portalToken])
-  async function loadProjects() {
-    const ctrl = new AbortController()
+  async function projectAction(action: () => Promise<void>) {
+    if (working) return
+    setWorking(true)
+    setProjectError('')
     try {
-      const res = await request('/v1/projects', ctrl.signal)
-      setProjects(res.projects || [])
-      setPendingApprovals(res.pending_approvals || [])
-    } catch {
-      // Ignore if offline
+      await action()
+    } catch (e) {
+      setProjectError(
+        e instanceof ApiError
+          ? e.message
+          : 'Unable to reach project storage. Check the connection and retry.',
+      )
+    } finally {
+      setWorking(false)
     }
+  }
+  async function loadProjects() {
+    await projectAction(async () => {
+      const res = await request('/v1/projects', AbortSignal.timeout(30000))
+      setProjects(res.projects)
+      setPendingApprovals(res.pending_approvals)
+    })
   }
   async function persistProject(
     nextHistory: Snapshot[],
-    title: string,
-    cName = clientName,
-    cEmail = clientEmail,
-  ) {
-    if (mode === 'offline' || !nextHistory.length) return
-    const ctrl = new AbortController()
-    try {
-      await request('/v1/projects', ctrl.signal, {
-        id: projectId,
-        title,
-        client_name: cName,
-        client_email: cEmail,
-        history: nextHistory,
-      })
-    } catch {
-      // Persistence is best-effort when API is offline
-    }
+    signal: AbortSignal,
+    info = { title: project, name: clientName, email: clientEmail },
+  ): Promise<Snapshot[]> {
+    const saved = await request('/v1/projects', signal, {
+      id: projectId,
+      title: info.title,
+      client_name: info.name,
+      client_email: info.email,
+      history: nextHistory,
+    })
+    if (
+      !saved.history ||
+      saved.id !== projectId ||
+      saved.version !== nextHistory.at(-1)?.version
+    )
+      throw new ApiError('Project save could not be verified. Please retry.', 0)
+    return saved.history
   }
-  async function openProject(id: string) {
-    const ctrl = new AbortController()
-    try {
-      const p = await request('/v1/projects/' + id, ctrl.signal)
+  function saveDetails() {
+    projectAction(async () => {
+      const info = {
+        title:
+          details.title.trim() ||
+          (isSample ? 'Bakery website' : 'Website project'),
+        name: details.name.trim(),
+        email: details.email.trim(),
+      }
+      const saved = await persistProject(
+        history,
+        AbortSignal.timeout(30000),
+        info,
+      )
+      setHistory(saved)
+      setCustomTitle(info.title)
+      setClientName(info.name)
+      setClientEmail(info.email)
+      setModal(null)
+    })
+  }
+  function openProject(id: string) {
+    if (
+      (text || stage) &&
+      !window.confirm('Discard the unsaved draft and open this project?')
+    )
+      return
+    projectAction(async () => {
+      const p = await request('/v1/projects/' + id, AbortSignal.timeout(30000))
+      cancel()
       setProjectId(p.id)
-      setCustomTitle(p.title || '')
-      setClientName(p.client_name || '')
-      setClientEmail(p.client_email || '')
-      setHistory(p.history || [])
+      setCustomTitle(p.title)
+      setClientName(p.client_name)
+      setClientEmail(p.client_email)
+      setHistory(p.history)
+      setFeedback(
+        p.portals.find(
+          (r: PortalData) =>
+            r.version === p.version && r.status === 'changes_requested',
+        ) || null,
+      )
+      setSkip([])
+      setActive(p.history.at(-1)?.blockers[0] || 'scope')
       setStage(null)
       setReply(false)
       setText('')
       setDashboard(false)
       setView('brief')
-      setPrevious(Math.max(0, (p.history?.length || 1) - 1))
+      setPrevious(p.history.length - 1)
       setCompareIdx(null)
       goTop()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not open project.')
-    }
+    })
   }
-  async function removeProject(id: string) {
-    const ctrl = new AbortController()
-    try {
-      await fetch('/v1/projects/' + id, { method: 'DELETE', signal: ctrl.signal })
+  function removeProject(id: string) {
+    if (
+      !window.confirm(
+        'Delete this saved project, its history and all its approval links?',
+      )
+    )
+      return
+    projectAction(async () => {
+      const res = await request(
+        '/v1/projects/' + id,
+        AbortSignal.timeout(30000),
+        undefined,
+        'DELETE',
+      )
+      if (!res.deleted) throw new Error()
+      if (id === projectId) {
+        reset()
+        setDashboard(true)
+      }
       setProjects((prev) => prev.filter((p) => p.id !== id))
       setPendingApprovals((prev) => prev.filter((a) => a.project_id !== id))
-    } catch {
-      // Ignore
-    }
+    })
   }
-  async function openClientPortal() {
-    if (!current) return
-    const ctrl = new AbortController()
-    try {
-      await request('/v1/projects', ctrl.signal, {
-        id: projectId,
-        title: project,
-        client_name: clientName,
-        client_email: clientEmail,
-        history,
-      })
+  function openClientPortal() {
+    if (!current?.ready || current.approved || feedback) return
+    projectAction(async () => {
       const p = await request(
         '/v1/projects/' + projectId + '/portal',
-        ctrl.signal,
+        AbortSignal.timeout(30000),
         { version: current.version },
       )
       setPortalToken(p.token)
       setModal('portal')
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create portal link.')
-    }
+    })
   }
   async function submitPortalResponse(action: 'approve' | 'request_changes') {
     if (!portalToken || !portalName.trim()) {
@@ -270,10 +354,18 @@ function App() {
       const updated = await request(
         '/v1/portal/' + portalToken + '/respond',
         ctrl.signal,
-        { action, client_name: portalName.trim(), comment: portalComment.trim() },
+        {
+          action,
+          client_name: portalName.trim(),
+          comment: portalComment.trim(),
+        },
       )
       setPortalData(updated)
-      if (action === 'approve' && current?.version === updated.version) {
+      if (
+        updated.project_id === projectId &&
+        current?.version === updated.version
+      ) {
+        if (action === 'request_changes') setFeedback(updated)
         setHistory((prev) =>
           prev.map((s) =>
             s.version === updated.version ? updated.snapshot : s,
@@ -281,7 +373,9 @@ function App() {
         )
       }
     } catch (e) {
-      setPortalErr(e instanceof Error ? e.message : 'Could not submit response.')
+      setPortalErr(
+        e instanceof Error ? e.message : 'Could not submit response.',
+      )
     } finally {
       setPortalBusy(false)
     }
@@ -321,15 +415,18 @@ function App() {
     setPrevious(0)
     setCompareIdx(null)
     setDashboard(false)
+    setPortalToken(null)
+    setFeedback(null)
+    setProjectError('')
     setCustomTitle('')
     setClientName('')
     setClientEmail('')
-    setProjectId('proj-' + (crypto.randomUUID?.().slice(0, 8) || Date.now()))
+    setProjectId('proj-' + (crypto.randomUUID?.() || Date.now()))
   }
   async function run(
     path: string,
     payload: object,
-    apply: (data: any) => void,
+    apply: (data: any, signal: AbortSignal) => void | Promise<void>,
     failed: (error: ApiError) => void,
   ) {
     if (controller.current) return
@@ -343,7 +440,7 @@ function App() {
       const data = await request(path, ctrl.signal, { ...payload, request_id })
       if (controller.current !== ctrl) return
       if (data.request_id !== request_id) throw new Error()
-      apply(data)
+      await apply(data, ctrl.signal)
     } catch (e) {
       if (controller.current !== ctrl) return
       const err =
@@ -421,7 +518,9 @@ function App() {
             .then((sc) => {
               if (sc?.alerts?.length) {
                 setStage((prev) =>
-                  prev ? { ...prev, scopeCreep: sc.alerts } : prev,
+                  prev?.messages === next
+                    ? { ...prev, scopeCreep: sc.alerts }
+                    : prev,
                 )
               }
             })
@@ -479,12 +578,16 @@ function App() {
     })
   }
   function save() {
+    if (history.length >= 30)
+      return setError(
+        'This project has reached 30 versions. Copy your draft before starting a new project.',
+      )
     if (!stage || unchanged || stage.suggestions.length || !stage.checked)
       return
     run(
       '/v1/check',
       { version, messages: stage.messages, decisions: stage.rows },
-      (out) => {
+      async (out, signal) => {
         if (
           out.version !== version ||
           !Array.isArray(out.blockers) ||
@@ -501,14 +604,17 @@ function App() {
             blockers: out.blockers,
           },
         ]
-        setHistory(nextHistory)
-        persistProject(nextHistory, project)
+        const saved = await persistProject(nextHistory, signal)
+        if (signal.aborted) return
+        setHistory(saved)
+        setFeedback(null)
+        setProjectError('')
         setStage(null)
         setSkip([])
         setReply(false)
         setText('')
         setView(out.ready ? 'brief' : 'questions')
-        setPrevious(version - 1)
+        setPrevious(nextHistory.length - 1)
         setCompareIdx(null)
         setActive(out.blockers[0] || 'scope')
         goTop()
@@ -517,12 +623,15 @@ function App() {
     )
   }
   function approve() {
-    if (!stage && !reply && current?.ready && !current.approved) {
+    if (!stage && !reply && !feedback && current?.ready && !current.approved) {
       const nextHistory = history.map((s) =>
         s === current ? { ...s, approved: new Date().toISOString() } : s,
       )
-      setHistory(nextHistory)
-      persistProject(nextHistory, project)
+      projectAction(async () =>
+        setHistory(
+          await persistProject(nextHistory, AbortSignal.timeout(30000)),
+        ),
+      )
     }
     setModal(null)
   }
@@ -558,6 +667,7 @@ function App() {
                   loadProjects()
                   setDashboard((d) => !d)
                 }}
+                disabled={busy || working}
                 aria-label="Projects"
               >
                 <FolderKanban />
@@ -572,10 +682,11 @@ function App() {
               <CircleHelp />
               <span>Help</span>
             </button>
-            {dirty && (
+            {(current || dirty) && !portalToken && (
               <button
                 className="headbtn"
                 onClick={() => setModal('reset')}
+                disabled={working}
                 aria-label="Reset"
               >
                 <RotateCcw />
@@ -586,6 +697,11 @@ function App() {
         </div>
       </header>
       <main className="containerx">
+        {projectError && !modal && !portalToken && (
+          <p role="alert" className="notice">
+            {projectError}
+          </p>
+        )}
         {portalToken && modal !== 'portal' ? (
           <section className="card" style={{ maxWidth: 760, margin: '0 auto' }}>
             <div className="between wrap gap-3 mb-4">
@@ -594,16 +710,31 @@ function App() {
                 <h1>{portalData?.title || 'Project brief'}</h1>
               </div>
               {portalData && (
-                <span className={'chip ' + (portalData.status === 'approved' ? 'confirmed' : portalData.status === 'changes_requested' ? 'disputed' : 'pending')}>
+                <span
+                  className={
+                    'chip ' +
+                    (portalData.status === 'approved'
+                      ? 'confirmed'
+                      : portalData.status === 'changes_requested'
+                        ? 'disputed'
+                        : 'pending')
+                  }
+                >
                   {portalData.status === 'approved'
                     ? 'Approved'
-                    : portalData.status === 'changes_requested'
-                      ? 'Changes requested'
-                      : 'Awaiting sign-off'}
+                    : portalData.status === 'superseded'
+                      ? 'Superseded'
+                      : portalData.status === 'changes_requested'
+                        ? 'Changes requested'
+                        : 'Awaiting sign-off'}
                 </span>
               )}
             </div>
-            {portalErr && <p className="notice" role="alert">{portalErr}</p>}
+            {portalErr && (
+              <p className="notice" role="alert">
+                {portalErr}
+              </p>
+            )}
             {portalData ? (
               <>
                 <p className="sub">
@@ -637,6 +768,7 @@ function App() {
                   {window.location.search.includes('portal=') ? null : (
                     <button
                       className="secondary"
+                      disabled={portalBusy}
                       onClick={() => setPortalToken(null)}
                     >
                       <ArrowLeft />
@@ -644,13 +776,21 @@ function App() {
                     </button>
                   )}
                 </div>
-                {portalData.status === 'pending' ? (
-                  <div className="mt-6" style={{ borderTop: '1px solid #e6e7f0', paddingTop: 18 }}>
+                {portalData.status === 'superseded' ? (
+                  <p className="notice">
+                    This version is closed. Ask the owner for the current link.
+                  </p>
+                ) : portalData.status === 'pending' ? (
+                  <div
+                    className="mt-6"
+                    style={{ borderTop: '1px solid #e6e7f0', paddingTop: 18 }}
+                  >
                     <h3>Sign off on Version {portalData.version}</h3>
                     <label>
                       Your name
                       <input
                         type="text"
+                        maxLength={120}
                         placeholder="e.g. Asha Rao"
                         value={portalName}
                         onChange={(e) => setPortalName(e.target.value)}
@@ -660,6 +800,7 @@ function App() {
                       Notes or requested changes (optional)
                       <textarea
                         rows={3}
+                        maxLength={2000}
                         placeholder="Add any approval notes or scope changes..."
                         value={portalComment}
                         onChange={(e) => setPortalComment(e.target.value)}
@@ -703,9 +844,7 @@ function App() {
         ) : dashboard ? (
           (() => {
             const uniqueClients = [
-              ...new Set(
-                projects.map((p) => p.client_name).filter(Boolean),
-              ),
+              ...new Set(projects.map((p) => p.client_name).filter(Boolean)),
             ]
             const approvedCount = projects.filter(
               (p) => p.approved_version !== null,
@@ -749,7 +888,13 @@ function App() {
                     </button>
                     <button
                       className="primary"
+                      disabled={working}
                       onClick={() => {
+                        if (
+                          (stage || text) &&
+                          !window.confirm('Discard your unsaved work?')
+                        )
+                          return
                         reset()
                         setDashboard(false)
                       }}
@@ -779,6 +924,12 @@ function App() {
                 </div>
                 {!!pendingApprovals.length && (
                   <section className="card mt-4" aria-label="Pending approvals">
+                    {localLink(publicPage) && (
+                      <p className="notice">
+                        Local links work on this computer only. Use a hosted
+                        workspace for remote review.
+                      </p>
+                    )}
                     <h2 className="mb-3">
                       Pending client approvals ({pendingApprovals.length})
                     </h2>
@@ -798,9 +949,7 @@ function App() {
                           <div className="flex gap-2 flex-wrap">
                             <CopyButton
                               label="Copy link"
-                              text={
-                                window.location.origin + '/?portal=' + a.token
-                              }
+                              text={portalLink(publicPage, a.token)}
                             />
                             <button
                               className="primary"
@@ -898,7 +1047,9 @@ function App() {
                         {(p.pending_approvals || 0) > 0 && (
                           <p className="small" style={{ color: '#92400e' }}>
                             {p.pending_approvals} pending client{' '}
-                            {p.pending_approvals === 1 ? 'approval' : 'approvals'}
+                            {p.pending_approvals === 1
+                              ? 'approval'
+                              : 'approvals'}
                           </p>
                         )}
                         <div>
@@ -916,6 +1067,7 @@ function App() {
                         <div className="between mt-2">
                           <button
                             className="primary"
+                            disabled={working}
                             onClick={() => openProject(p.id)}
                           >
                             Open
@@ -923,6 +1075,7 @@ function App() {
                           <button
                             className="square"
                             aria-label={'Delete ' + p.title}
+                            disabled={working}
                             onClick={() => removeProject(p.id)}
                           >
                             <Trash2 />
@@ -1020,7 +1173,11 @@ function App() {
                 />
                 {stage.notice && <p className="notice">{stage.notice}</p>}
                 {!!stage.scopeCreep?.length && (
-                  <div className="card creep-card" role="region" aria-label="Scope creep alerts">
+                  <div
+                    className="card creep-card"
+                    role="region"
+                    aria-label="Scope creep alerts"
+                  >
                     <h3 className="flex items-center gap-2">
                       <ShieldAlert />
                       Scope creep detected ({stage.scopeCreep.length})
@@ -1028,8 +1185,12 @@ function App() {
                     {stage.scopeCreep.map((a) => (
                       <div className="creep-item" key={a.field}>
                         <div className="between gap-2">
-                          <b>{labels[a.field]} · {a.summary}</b>
-                          <span className={'sev ' + a.severity}>{a.severity}</span>
+                          <b>
+                            {labels[a.field]} · {a.summary}
+                          </b>
+                          <span className={'sev ' + a.severity}>
+                            {a.severity}
+                          </span>
                         </div>
                         <p className="small mt-1">{a.impact}</p>
                         <p className="small mt-1">
@@ -1238,7 +1399,16 @@ function App() {
                     <h1>{project}</h1>
                     <button
                       className="plain"
-                      onClick={() => setModal('project_info')}
+                      disabled={working}
+                      onClick={() => {
+                        setProjectError('')
+                        setDetails({
+                          title: project,
+                          name: clientName,
+                          email: clientEmail,
+                        })
+                        setModal('project_info')
+                      }}
                       aria-label="Edit project and client details"
                     >
                       <Pencil />
@@ -1259,13 +1429,17 @@ function App() {
                   </p>
                 </div>
                 <div className="flex gap-3 flex-wrap">
-                  <button className="secondary" onClick={() => editExisting()}>
+                  <button
+                    className="secondary"
+                    disabled={working}
+                    onClick={() => editExisting()}
+                  >
                     <Pencil />
                     Edit decisions
                   </button>
                   <button
                     className="primary"
-                    disabled={messages.length >= 10}
+                    disabled={working || messages.length >= 10}
                     onClick={() => {
                       setReply(true)
                       goTop()
@@ -1276,6 +1450,13 @@ function App() {
                   </button>
                 </div>
               </div>
+              {feedback && (
+                <p className="notice">
+                  Changes requested by {feedback.client_name} on version{' '}
+                  {feedback.version}. {feedback.comment} Save a revision before
+                  requesting sign-off again.
+                </p>
+              )}
               {messages.length >= 10 && (
                 <p className="notice">
                   Ten messages reached. Copy the brief before starting a new
@@ -1397,13 +1578,14 @@ function App() {
                               Saved versions
                               <select
                                 value={previous}
-                                onChange={(e) =>
+                                onChange={(e) => {
                                   setPrevious(Number(e.target.value))
-                                }
+                                  setCompareIdx(null)
+                                }}
                               >
                                 {history.map((h, i) => (
                                   <option key={i} value={i}>
-                                    Version {i + 1} · {status(h)}
+                                    Version {h.version} · {status(h)}
                                   </option>
                                 ))}
                               </select>
@@ -1419,7 +1601,9 @@ function App() {
                                   onClick={() =>
                                     setCompareIdx(
                                       compareIdx === null
-                                        ? Math.max(0, previous - 1)
+                                        ? previous === 0
+                                          ? 1
+                                          : previous - 1
                                         : null,
                                     )
                                   }
@@ -1452,8 +1636,13 @@ function App() {
                                             }
                                           >
                                             {history.map((h, i) => (
-                                              <option key={i} value={i}>
-                                                Version {h.version} · {status(h)}
+                                              <option
+                                                disabled={i === previous}
+                                                key={i}
+                                                value={i}
+                                              >
+                                                Version {h.version} ·{' '}
+                                                {status(h)}
                                               </option>
                                             ))}
                                           </select>
@@ -1496,6 +1685,9 @@ function App() {
                                                     </span>
                                                     <p>
                                                       {d.oldRow.value || '—'}
+                                                      <br />
+                                                      {d.oldRow.priority} ·{' '}
+                                                      {d.oldRow.question}
                                                     </p>
                                                   </div>
                                                   <div>
@@ -1505,6 +1697,9 @@ function App() {
                                                     </span>
                                                     <p>
                                                       {d.newRow.value || '—'}
+                                                      <br />
+                                                      {d.newRow.priority} ·{' '}
+                                                      {d.newRow.question}
                                                     </p>
                                                   </div>
                                                 </div>
@@ -1537,6 +1732,15 @@ function App() {
                             />
                           </div>
                         </div>
+                        {view === 'brief' && (
+                          <button
+                            className="plain mt-3"
+                            disabled={working}
+                            onClick={() => openProject(projectId)}
+                          >
+                            Refresh client response
+                          </button>
+                        )}
                         <div className="brief">
                           {formatBrief(shown, project)
                             .split('\n\n')
@@ -1554,22 +1758,25 @@ function App() {
                         {view === 'brief' && !current.approved && (
                           <div className="flex gap-3 flex-wrap items-center">
                             <button
-                              disabled={!current.ready}
+                              disabled={!current.ready || !!feedback || working}
                               className="primary"
                               onClick={() => setModal('approve')}
                             >
                               <ShieldCheck />
                               Record approval
                             </button>
-                            {current.ready && mode !== 'offline' && (
-                              <button
-                                className="secondary"
-                                onClick={openClientPortal}
-                              >
-                                <ExternalLink />
-                                Client portal
-                              </button>
-                            )}
+                            {current.ready &&
+                              !feedback &&
+                              mode !== 'offline' && (
+                                <button
+                                  className="secondary"
+                                  disabled={working}
+                                  onClick={openClientPortal}
+                                >
+                                  <ExternalLink />
+                                  Client portal
+                                </button>
+                              )}
                             {!current.ready && (
                               <p className="sub">
                                 Resolve all blockers before recording approval.
@@ -1590,7 +1797,7 @@ function App() {
         <span>ScopeWise · Team Olympus</span>
         <span>
           <LockKeyhole />
-          Session only · Copy before leaving
+          Saved versions · Projects dashboard
         </span>
       </footer>
       {editor && stage && (
@@ -1620,7 +1827,11 @@ function App() {
                         : 'Discard unsaved work?'
           }
           close={() => {
-            if (modal === 'portal' && !window.location.search.includes('portal=')) {
+            if (working) return
+            if (
+              modal === 'portal' &&
+              !window.location.search.includes('portal=')
+            ) {
               setPortalToken(null)
             }
             setModal(null)
@@ -1633,8 +1844,11 @@ function App() {
                 <input
                   type="text"
                   placeholder="e.g. Bakery website"
-                  value={customTitle}
-                  onChange={(e) => setCustomTitle(e.target.value)}
+                  maxLength={120}
+                  value={details.title}
+                  onChange={(e) =>
+                    setDetails({ ...details, title: e.target.value })
+                  }
                 />
               </label>
               <label>
@@ -1642,8 +1856,11 @@ function App() {
                 <input
                   type="text"
                   placeholder="e.g. Asha Rao / Sweet Crumb Bakery"
-                  value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
+                  maxLength={120}
+                  value={details.name}
+                  onChange={(e) =>
+                    setDetails({ ...details, name: e.target.value })
+                  }
                 />
               </label>
               <label>
@@ -1651,25 +1868,33 @@ function App() {
                 <input
                   type="email"
                   placeholder="e.g. asha@sweetcrumb.example"
-                  value={clientEmail}
-                  onChange={(e) => setClientEmail(e.target.value)}
+                  maxLength={160}
+                  value={details.email}
+                  onChange={(e) =>
+                    setDetails({ ...details, email: e.target.value })
+                  }
                 />
               </label>
+              {projectError && (
+                <p className="notice" role="alert">
+                  {projectError}
+                </p>
+              )}
               <div className="actions mt-4">
-                <button className="secondary" onClick={() => setModal(null)}>
+                <button
+                  disabled={working}
+                  className="secondary"
+                  onClick={() => {
+                    setProjectError('')
+                    setModal(null)
+                  }}
+                >
                   Cancel
                 </button>
                 <button
                   className="primary"
-                  onClick={() => {
-                    persistProject(
-                      history,
-                      customTitle.trim() || project,
-                      clientName,
-                      clientEmail,
-                    )
-                    setModal(null)
-                  }}
+                  disabled={working}
+                  onClick={saveDetails}
                 >
                   Save details
                 </button>
@@ -1678,25 +1903,28 @@ function App() {
           ) : modal === 'portal' && portalToken ? (
             <div className="help">
               <p>
-                Share this link with your client so they can review Version{' '}
-                {current?.version}, download the PDF, and approve or request
-                changes directly.
+                This link allows review of Version {current?.version}, download
+                the PDF, and approve or request changes directly.
               </p>
+              {localLink(publicPage) && (
+                <p className="notice">
+                  This link only works on this computer. For remote review, use
+                  a hosted frontend connected to the same API and database.
+                </p>
+              )}
               <input
+                aria-label="Approval link"
                 type="text"
                 readOnly
-                value={window.location.origin + '/?portal=' + portalToken}
+                value={portalLink(publicPage, portalToken)}
                 onFocus={(e) => e.target.select()}
               />
               <div className="actions mt-4">
                 <CopyButton
                   label="Copy portal link"
-                  text={window.location.origin + '/?portal=' + portalToken}
+                  text={portalLink(publicPage, portalToken)}
                 />
-                <button
-                  className="primary"
-                  onClick={() => setModal(null)}
-                >
+                <button className="primary" onClick={() => setModal(null)}>
                   <ExternalLink />
                   Open portal preview
                 </button>
@@ -1721,8 +1949,8 @@ function App() {
                 the app. A new version needs fresh approval.
               </p>
               <p>
-                All drafts live in this tab. Copy your work before refreshing.
-                The app never sends messages to clients.
+                Saved versions stay on the server. Refreshing loses unsaved
+                edits. The app never sends messages to clients.
               </p>
             </div>
           ) : (
@@ -1731,9 +1959,9 @@ function App() {
                 {modal === 'approve'
                   ? 'Only continue if the client explicitly approved version ' +
                     current?.version +
-                    ' outside ScopeWise. This records your confirmation in this session.'
+                    ' outside ScopeWise. This saves your confirmation with the project.'
                   : modal === 'reset'
-                    ? 'All messages, drafts and approval records in this tab will be cleared.'
+                    ? 'This clears your current workspace. Saved versions remain in Projects.'
                     : modal === 'conflict'
                       ? 'Only reject this suggestion if you checked both sources and the earlier decision still applies. An unresolved conflict must stay disputed.'
                       : 'Unsaved text and decisions will be lost. The previous saved version stays unchanged.'}

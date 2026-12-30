@@ -1,8 +1,8 @@
-# BriefReady • Team Olympus
+# ScopeWise • Team Olympus
 
-A local, single-tab web app for a freelancer reviewing a fictional website request. It highlights source passages, tracks scope changes and builds a brief for external review. Each version needs its own sign-off. No login or database is required.
+ScopeWise helps a freelancer turn a fictional website request into a versioned brief. Review evidence, resolve questions, export a PDF and collect a response for a specific version. The launcher and some configuration names retain the original BriefReady name.
 
-![BriefReady intake](evidence/screens/01-intake.png)
+**Use fictional data on a trusted demo server.** The owner dashboard and project API have no login or per-user permissions. Anyone with access to the server can read, modify or delete projects and see pending links. Protect the owner routes and model usage before allowing untrusted visitors. A typed reviewer name does not verify identity.
 
 ## Start on Windows
 
@@ -12,7 +12,16 @@ A local, single-tab web app for a freelancer reviewing a fictional website reque
 
 On Linux or macOS, run `python3.12 start.py` from the extracted folder. If you prefer a manual start, use the instructions below. Do not open web/dist/index.html directly. FastAPI serves both the compiled UI and the API. It tries port 8000 by default. The local launcher picks an available port if that one is occupied.
 
-**Data handling** — Use fictional English messages. The working conversation and history are held in memory in the current tab. Refreshing or closing the tab discards them. Copy anything you need before leaving. Clipboard contents remain under your operating system’s control. The app does not contact a client, set a fee or authenticate a signature.
+**Data handling** — Drafts stay in the current tab. Saved versions, client details, comments and approval links persist in SQLite at `api/briefready.db` unless you set `BRIEFREADY_DB_PATH`. Use **Projects → Open** after a refresh. Reset clears the workspace. Deleting a project removes its history and links from the database. Keep the database outside the web root and source control.
+
+## Share a brief for review
+
+1. Save a version with no blockers. Choose **Brief → Client portal → Copy portal link**. Reopening the portal for the same pending version reuses the link.
+2. For a local demo, open the link in a private browser window on the same computer. A URL starting with `localhost` or `127.0.0.1` points to the recipient's own device. For another device, use a trusted, reachable deployment of the frontend with the same API and database. The link uses the current page by default. Set `VITE_PUBLIC_APP_URL` to the full frontend URL at build time only if an alternate address is required.
+3. The reviewer enters a name, optionally adds notes and chooses **Approve** or **Request changes**. The owner can select **Refresh client response** or reopen the project. A response closes that version for further submissions. Saving a revision retires earlier pending links and requires fresh approval.
+4. If a link is missing, confirm the project still exists under **Projects** on that server. Check that the deployment kept its database across restarts. A new database cannot recover old links.
+
+ScopeWise review links contain `?portal=`. GitHub repository collaborator invitations are handled separately by GitHub. The app sends no email invitations.
 
 ## Five-minute walkthrough
 
@@ -35,10 +44,10 @@ Copy `api/.env.example` to `api/.env`. Set the following values locally and rest
 ```dotenv
 APP_MODE=live
 GEMINI_API_KEY=your_server_side_key
-GEMINI_MODEL=gemini-3.8-flash
+GEMINI_MODEL=gemini-3-flash-preview
 ```
 
-Use a model accessible to your Google account that supports structured JSON output. The default model ID is configurable. Live mode sends the fictional conversation, catalog and current decisions to Google. A second request checks candidate meanings against the source. Exact matching, validation and readiness run in Python. A failed call leaves the previous version intact. The live badge reports configuration only. To confirm provider access, use the optional smoke test below. Requests may consume provider quota.
+The example value matches the repository configuration. Use a model accessible to your Google account that supports structured JSON output. The default model ID is configurable. Live mode sends the fictional conversation, catalog and current decisions to Google. A second request checks candidate meanings against the source. Exact matching, validation and readiness run in Python. A failed call leaves the previous version intact. The live badge reports configuration only. To confirm provider access, use the optional smoke test below. Requests may consume provider quota.
 
 | APP_MODE | Behaviour |
 |---|---|
@@ -70,7 +79,7 @@ Vite proxies /health and /v1 to the local API. To update the bundled app, run `n
 
 ## Browser and live verification
 
-From the root with Python dependencies installed, the browser test starts a separate loopback server in fixture mode. It drives Chromium and writes screenshots into test-output/. It never sends requests to Gemini.
+From the root with Python dependencies installed, the browser test starts a separate loopback server in fixture mode. It drives Chromium and writes screenshots into test-output/. Each script uses a temporary database and sends no requests to Gemini. Install Poppler’s `pdftotext` to check the downloaded PDF text as well as the file signature.
 
 ```sh
 python -m pip install playwright==1.62.0
@@ -89,16 +98,16 @@ python tests/live_smoke.py
 
 ```sh
 docker build -t briefready:0.1.0 .
-docker run --rm -p 127.0.0.1:8000:8000 briefready:0.1.0
+docker run --rm -v scopewise-data:/data -p 127.0.0.1:8000:8000 briefready:0.1.0
 ```
 
-Pass `--env-file api/.env` before the image name to choose a mode. The container uses one service with the UI bundled. The deployment recipe is supplied for convenience. The tested path is the local Python service. Before allowing public live access, add authentication, enforce per-user quotas and configure billing limits. The built-in live analysis throttle is per process.
+Pass `--env-file api/.env` before the image name to choose a mode. The container uses one service with the UI bundled. The Docker image writes to /data. The Render example uses a temporary database under /tmp. For durable links use an attached writable volume and set BRIEFREADY_DB_PATH to a file on it. Use one API instance with SQLite. The tested path is the local Python service. Before allowing public live access, add authentication, enforce per-user quotas and configure billing limits. The built-in live analysis throttle is per process.
 
 ## Project map
 
 | Path | Purpose |
 |---|---|
-| [api/app](api/app) | Strict Pydantic models, stateless endpoints, provider and readiness rules |
+| [api/app](api/app) | Strict Pydantic models, SQLite project storage, client portal, provider and readiness rules |
 | [web/src](web/src) | React workspace, editor, version handling, copy and manual recovery |
 | [web/dist](web/dist) | Compiled frontend served directly by FastAPI |
 | [contracts](contracts), [prompts](prompts), [fixtures](fixtures) | Design contract, live system instructions and five fictional revisions |

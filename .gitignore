@@ -11,3 +11,5 @@ test-output/
 .DS_Store
 *.log
 *.db
+*.db-*
+.ruff_cache/

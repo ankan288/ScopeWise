@@ -12,13 +12,14 @@ export async function request(
   path: string,
   signal: AbortSignal,
   body?: unknown,
+  method = body ? 'POST' : 'GET',
 ) {
   const response = await fetch(base + path, {
     signal,
     cache: 'no-store',
+    method,
     ...(body
       ? {
-          method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         }
@@ -31,6 +32,9 @@ export async function request(
       response.status,
       Number(response.headers.get('Retry-After')) || 60,
     )
-  if (!result) throw new Error('No response')
+  if (!result)
+    throw new Error(
+      'No JSON from ScopeWise. Check the API address and deployment.',
+    )
   return result
 }

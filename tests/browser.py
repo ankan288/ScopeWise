@@ -1,7 +1,7 @@
 """An actual Chromium session against the built React app and FastAPI."""
 
 from pathlib import Path
-import os, sys, subprocess, time, urllib.request, socket
+import os, sys, subprocess, time, urllib.request, socket, tempfile
 from playwright.sync_api import sync_playwright, expect
 
 root = Path(__file__).resolve().parents[1]
@@ -11,6 +11,7 @@ with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
 base = f"http://127.0.0.1:{port}"
+db_dir = tempfile.TemporaryDirectory()
 proc = subprocess.Popen(
     [
         os.getenv("API_PYTHON", sys.executable),
@@ -24,7 +25,11 @@ proc = subprocess.Popen(
         "--no-access-log",
     ],
     cwd=root / "api",
-    env={**os.environ, "APP_MODE": "fixture"},
+    env={
+        **os.environ,
+        "APP_MODE": "fixture",
+        "BRIEFREADY_DB_PATH": str(Path(db_dir.name) / "browser.db"),
+    },
 )
 try:
     for _ in range(200):
@@ -170,6 +175,16 @@ try:
             click("Save version 1")
             expect(page.get_by_role("alert")).to_contain_text("Save again")
             page.unroute("**/v1/check")
+            page.route(
+                "**/v1/projects",
+                lambda r: r.fulfill(
+                    status=503, json={"message": "Project storage is unavailable."}
+                ),
+                times=1,
+            )
+            click("Save version 1")
+            expect(page.get_by_role("alert")).to_contain_text("storage is unavailable")
+            expect(page.get_by_role("checkbox")).to_be_checked()
             click("Save version 1")
             say("Version 1 · 5 open decisions")
             page.evaluate(
@@ -228,3 +243,4 @@ try:
 finally:
     proc.terminate()
     proc.wait(timeout=20)
+    db_dir.cleanup()

@@ -23,37 +23,46 @@ export function exportBriefPdf(snapshot: Snapshot, title: string) {
     }
   }
 
+  // The built-in Helvetica font cannot encode the rupee sign.
+  const printable = (text: string) => text.replace(/₹/g, 'INR ')
+  const paragraph = (text: string, height: number) => {
+    for (const line of doc.splitTextToSize(printable(text), maxWidth)) {
+      ensureSpace(height)
+      doc.text(line, margin, y)
+      y += height
+    }
+  }
+
   const scoreInfo = readinessScore(snapshot.decisions)
 
   // Header band
   doc.setFillColor(17, 24, 39)
-  doc.rect(0, 0, pageWidth, 88, 'F')
   doc.setTextColor(255, 255, 255)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(18)
-  doc.text(title, margin, 36)
+  const titleLines = doc.splitTextToSize(printable(title), maxWidth)
+  const extra = (titleLines.length - 1) * 22
+  doc.rect(0, 0, pageWidth, 88 + extra, 'F')
+  doc.text(titleLines, margin, 36)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(10)
   doc.text(
     `ScopeWise  |  Version ${snapshot.version}  |  ${status(snapshot)}  |  Readiness: ${scoreInfo.score}%`,
     margin,
-    56,
+    56 + extra,
   )
-  doc.text(
-    `Generated ${new Date().toLocaleString()}`,
-    margin,
-    72,
-  )
+  doc.text(`Generated ${new Date().toLocaleString()}`, margin, 72 + extra)
 
-  y = 116
+  y = 116 + extra
   doc.setTextColor(17, 24, 39)
 
   const values = (...fields: Key[]) =>
     fields
       .map(
         (f) =>
-          snapshot.decisions.find((r) => r.field === f && r.status === 'confirmed')
-            ?.value,
+          snapshot.decisions.find(
+            (r) => r.field === f && r.status === 'confirmed',
+          )?.value,
       )
       .filter(Boolean)
       .join(' ')
@@ -68,10 +77,8 @@ export function exportBriefPdf(snapshot: Snapshot, title: string) {
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(11)
     doc.setTextColor(17, 24, 39)
-    const lines = doc.splitTextToSize(body || 'Awaiting clarification.', maxWidth)
-    ensureSpace(lines.length * 15 + 14)
-    doc.text(lines, margin, y)
-    y += lines.length * 15 + 14
+    paragraph(body || 'Awaiting clarification.', 15)
+    y += 14
   }
 
   addSection('Scope', values('scope', 'pages'))
@@ -104,13 +111,11 @@ export function exportBriefPdf(snapshot: Snapshot, title: string) {
         .map((e) => `[${e.source}] "${e.quote}"`)
         .join('  ')
       const line = `${labels[d.field]} (${d.status}): ${quoteText}`
-      const wrapped = doc.splitTextToSize(line, maxWidth)
-      ensureSpace(wrapped.length * 13 + 8)
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(9.5)
       doc.setTextColor(75, 85, 99)
-      doc.text(wrapped, margin, y)
-      y += wrapped.length * 13 + 6
+      paragraph(line, 13)
+      y += 6
     }
     y += 8
   }
@@ -125,15 +130,13 @@ export function exportBriefPdf(snapshot: Snapshot, title: string) {
   doc.setTextColor(17, 24, 39)
   if (snapshot.approved) {
     const by = snapshot.approvedBy ? ` by ${snapshot.approvedBy}` : ''
-    doc.text(
+    paragraph(
       `Approval recorded${by} on ${new Date(snapshot.approved).toLocaleString()}.`,
-      margin,
-      y,
+      14,
     )
     if (snapshot.approvalComment) {
-      y += 14
       doc.setFont('helvetica', 'normal')
-      doc.text(`Client note: ${snapshot.approvalComment}`, margin, y)
+      paragraph(`Client note: ${snapshot.approvalComment}`, 14)
     }
   } else if (snapshot.ready) {
     doc.text(

@@ -1,6 +1,7 @@
 import asyncio
 import os
 import time
+import sqlite3
 from collections import deque
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
@@ -13,7 +14,6 @@ from .contracts import (
     Analysis,
     Analyze,
     Check,
-    Decision,
     PortalCreate,
     PortalRespond,
     ProjectSave,
@@ -48,20 +48,22 @@ def error(status, code, message, retry=False, headers=None):
 @app.middleware("http")
 async def protect(request: Request, call_next):
     if request.method == "POST":
+        # Project saves carry multiple complete snapshots, each bounded by Check.
+        limit = 4 * 1024 * 1024 if request.url.path == "/v1/projects" else BODY_LIMIT
         size = 0
         chunks = []
         async for chunk in request.stream():
             size += len(chunk)
-            if size > BODY_LIMIT:
+            if size > limit:
                 return error(
                     413,
                     "too_large",
-                    "Request exceeds 128 KiB. Copy your work before shortening it.",
+                    f"Request exceeds {limit // 1024} KiB. Copy your work before shortening it.",
                 )
             chunks.append(chunk)
         # Reconstruct the bounded body for FastAPI after the streaming limit.
         request._body = b"".join(chunks)
-        if request.url.path == "/v1/analyze" and mode() == "live":
+        if request.url.path in {"/v1/analyze", "/v1/scope-creep"} and mode() == "live":
             now = time.monotonic()
             while recent and recent[0] < now - 60:
                 recent.popleft()
@@ -89,14 +91,35 @@ async def protect(request: Request, call_next):
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[os.getenv("ALLOWED_ORIGIN", "http://localhost:5173")],
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type"],
     expose_headers=["Retry-After"],
 )
 
 
+@app.exception_handler(storage.Conflict)
+async def conflict(_, exc):
+    return error(409, "conflict", str(exc))
+
+
+@app.exception_handler(sqlite3.Error)
+async def storage_unavailable(_, exc):
+    return error(
+        503,
+        "storage_unavailable",
+        "Project storage is unavailable. Please retry.",
+        True,
+    )
+
+
 @app.exception_handler(RequestValidationError)
-async def invalid(_, exc):
+async def invalid(request, exc):
+    if request.url.path.startswith("/v1/projects"):
+        return error(
+            422,
+            "invalid_project",
+            "Check the project details, evidence and history (maximum 30 versions).",
+        )
     return error(
         422,
         "invalid_input",
@@ -127,21 +150,16 @@ def projects_list():
 @app.post("/v1/projects")
 def projects_save(data: ProjectSave):
     latest = data.history[-1]
-    decisions = [Decision.model_validate(d) for d in latest.get("decisions", [])]
-    score_info = readiness_score(decisions)
-    approved_versions = [
-        s.get("version") for s in data.history if s.get("approved")
-    ]
+    score_info = readiness_score(latest.decisions)
     return storage.save_project(
         project_id=data.id,
         title=data.title,
         client_name=data.client_name,
         client_email=data.client_email,
-        history=data.history,
+        history=[s.model_dump(exclude_unset=True) for s in data.history],
         score=score_info["score"],
-        ready=bool(latest.get("ready", False)),
-        version=int(latest.get("version", len(data.history))),
-        approved_version=approved_versions[-1] if approved_versions else None,
+        ready=latest.ready,
+        version=latest.version,
     )
 
 
@@ -178,9 +196,7 @@ def portal_get(token: str):
 
 @app.post("/v1/portal/{token}/respond")
 def portal_respond(token: str, data: PortalRespond):
-    portal = storage.respond_portal(
-        token, data.action, data.client_name, data.comment
-    )
+    portal = storage.respond_portal(token, data.action, data.client_name, data.comment)
     if not portal:
         return error(404, "not_found", "Approval link not found.")
     return portal
