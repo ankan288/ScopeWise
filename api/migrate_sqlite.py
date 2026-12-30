@@ -9,17 +9,17 @@ from app import postgres
 
 
 def migrate(source: Path, url: str):
-    tables = ("users", "projects", "portals", "reminders")
+    tables = ("users", "projects", "portals", "reminders", "attachments")
     postgres.initialize(url)
     with closing(sqlite3.connect(source.resolve(strict=True).as_uri()+"?mode=ro", uri=True)) as src, postgres.open_db(url) as db:
         src.execute("BEGIN")
-        db.execute("LOCK TABLE users, projects, portals, reminders IN EXCLUSIVE MODE")
+        db.execute("LOCK TABLE users, projects, portals, reminders, attachments IN EXCLUSIVE MODE")
         for name in tables:
             table = sql.Identifier(name)
             if db.execute(sql.SQL("SELECT 1 FROM {} LIMIT 1").format(table)).fetchone():
                 raise ValueError("Target must be empty. No data imported.")
-            if name == "reminders" and not src.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='reminders'"
+            if name in ("reminders", "attachments") and not src.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)
             ).fetchone():
                 continue
             columns = [col.name for col in db.execute(

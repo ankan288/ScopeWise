@@ -47,3 +47,11 @@ CREATE TABLE IF NOT EXISTS reminders (token TEXT PRIMARY KEY);
 CREATE INDEX IF NOT EXISTS project_owners ON projects(owner_id);
 CREATE INDEX IF NOT EXISTS review_deadlines ON portals(status, expires_at);
 CREATE INDEX IF NOT EXISTS project_versions ON portals(project_id, version);
+CREATE TABLE IF NOT EXISTS attachments (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    removed INTEGER NOT NULL DEFAULT 0
+);

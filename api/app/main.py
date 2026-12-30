@@ -9,7 +9,7 @@ import sqlite3
 from collections import defaultdict, deque
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request, BackgroundTasks
-from . import mail
+from . import mail, files
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -39,6 +39,15 @@ from . import security, storage
 
 load_dotenv(ROOT / "api/.env")
 app = FastAPI(title="ScopeWise", version="0.1.0")
+app.include_router(files.router)
+
+
+@app.exception_handler(files.BotoCoreError)
+@app.exception_handler(files.ClientError)
+async def object_store_error(_, exc):
+    return error(503, "file_storage", "Attachment storage unavailable. Try again.")
+
+
 BODY_LIMIT = 128 * 1024
 recent = deque()
 rate_buckets: dict[str, deque[float]] = defaultdict(deque)
@@ -62,7 +71,7 @@ async def protect(request: Request, call_next):
     if request.method == "POST":
         # Project saves carry multiple complete snapshots, each bounded by Check.
         limit = 4 * 1024 * 1024 if request.url.path == "/v1/projects" else BODY_LIMIT
-        if request.url.path == "/v1/intake":
+        if request.url.path == "/v1/intake" or request.url.path.endswith("/files"):
             limit = 6 * 1024 * 1024
         size = 0
         chunks = []
@@ -371,6 +380,7 @@ def projects_delete(project_id: str, request: Request):
         return error(*denied)
     if not storage.delete_project(project_id, request.state.uid):
         return error(404, "not_found", "Project not found.")
+    files.cleanup()
     return {"deleted": True}
 
 
