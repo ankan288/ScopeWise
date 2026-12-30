@@ -104,7 +104,7 @@ def grok_config():
             "https://api.groq.com/openai/v1/chat/completions",
             os.getenv("GROK_MODEL")
             or os.getenv("GROQ_MODEL")
-            or "llama-3.3-70b-versatile",
+            or "openai/gpt-oss-120b",
         )
     return (
         key,
