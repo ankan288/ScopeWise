@@ -1,0 +1,18 @@
+export const PUBLIC_PATHS = {
+  landing: '/',
+  features: '/features',
+  'how-it-works': '/how-it-works',
+  login: '/login',
+  register: '/register',
+} as const
+
+export type PublicPage = keyof typeof PUBLIC_PATHS
+export type LandingRoute = Exclude<PublicPage, 'login' | 'register'>
+
+export function publicPageFromPath(pathname: string): PublicPage {
+  const path = pathname.replace(/\/+$/, '') || '/'
+  for (const page of Object.keys(PUBLIC_PATHS) as PublicPage[]) {
+    if (PUBLIC_PATHS[page] === path) return page
+  }
+  return 'landing'
+}

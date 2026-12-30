@@ -53,6 +53,7 @@ import {
   SourceLink,
 } from './components'
 import { LandingPage } from './LandingPage'
+import { PUBLIC_PATHS, publicPageFromPath, type PublicPage } from './publicRoutes'
 import { LoginPage, RegisterPage, type AuthUser } from './AuthPages'
 import {
   blank,
@@ -106,9 +107,12 @@ const modeNames = {
 }
 function publicAppUrl() {
   try {
-    const url = new URL(
-      import.meta.env.VITE_PUBLIC_APP_URL || window.location.href,
-    )
+    const configured = import.meta.env.VITE_PUBLIC_APP_URL
+    const url = new URL(configured || window.location.href)
+    // Shared client portals should use the workspace URL, not an information page.
+    if (!configured && publicPageFromPath(url.pathname) !== 'landing') {
+      url.pathname = PUBLIC_PATHS.landing
+    }
     if (
       ['https:', 'http:'].includes(url.protocol) &&
       !url.username &&
@@ -128,8 +132,8 @@ function App() {
   const [authChecking, setAuthChecking] = useState<boolean>(
     true,
   )
-  const [publicPage, setPublicPage] = useState<'landing' | 'login' | 'register'>(
-    'landing',
+  const [publicPage, setPublicPage] = useState<PublicPage>(() =>
+    publicPageFromPath(window.location.pathname),
   )
   const [mode, setMode] = useState<Mode>('loading')
   const [history, setHistory] = useState<Snapshot[]>([])
@@ -201,6 +205,43 @@ function App() {
     blockers: [],
     ready: false,
   }
+
+  function navigatePublic(page: PublicPage, replace = false) {
+    const path = PUBLIC_PATHS[page]
+    if (window.location.pathname !== path || window.location.search || window.location.hash) {
+      if (replace) window.history.replaceState(null, '', path)
+      else window.history.pushState(null, '', path)
+    }
+    setPublicPage(page)
+    goTop()
+  }
+
+  useEffect(() => {
+    const onPopState = () => {
+      setPublicPage(publicPageFromPath(window.location.pathname))
+      goTop()
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  useEffect(() => {
+    if (authUser && !portalToken && publicPage !== 'landing') {
+      window.history.replaceState(null, '', PUBLIC_PATHS.landing)
+      setPublicPage('landing')
+    }
+  }, [authUser, portalToken, publicPage])
+
+  useEffect(() => {
+    const titles: Record<PublicPage, string> = {
+      landing: 'ScopeWise · Project workspace',
+      features: 'Features · ScopeWise',
+      'how-it-works': 'How It Works · ScopeWise',
+      login: 'Log in · ScopeWise',
+      register: 'Create an account · ScopeWise',
+    }
+    document.title = portalToken || authUser ? titles.landing : titles[publicPage]
+  }, [authUser, portalToken, publicPage])
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -752,7 +793,7 @@ function App() {
   function handleAuthSuccess(user: AuthUser) {
     reset()
     setAuthUser(user)
-    goTop()
+    navigatePublic('landing', true)
   }
   async function logout() {
     try {
@@ -766,8 +807,7 @@ function App() {
     setDashQuery('')
     reset()
     setAuthUser(null)
-    setPublicPage('landing')
-    goTop()
+    navigatePublic('landing', true)
   }
   const nav: [View, string, typeof FileText][] = [
     ['questions', 'Questions', MessagesSquare],
@@ -794,14 +834,8 @@ function App() {
       return (
         <LoginPage
           onSuccess={handleAuthSuccess}
-          onSwitch={() => {
-            setPublicPage('register')
-            goTop()
-          }}
-          onBackHome={() => {
-            setPublicPage('landing')
-            goTop()
-          }}
+          onSwitch={() => navigatePublic('register')}
+          onBackHome={() => navigatePublic('landing')}
         />
       )
     }
@@ -809,27 +843,17 @@ function App() {
       return (
         <RegisterPage
           onSuccess={handleAuthSuccess}
-          onSwitch={() => {
-            setPublicPage('login')
-            goTop()
-          }}
-          onBackHome={() => {
-            setPublicPage('landing')
-            goTop()
-          }}
+          onSwitch={() => navigatePublic('login')}
+          onBackHome={() => navigatePublic('landing')}
         />
       )
     }
     return (
       <LandingPage
-        onGetStarted={() => {
-          setPublicPage('register')
-          goTop()
-        }}
-        onLogin={() => {
-          setPublicPage('login')
-          goTop()
-        }}
+        page={publicPage}
+        onNavigate={navigatePublic}
+        onGetStarted={() => navigatePublic('register')}
+        onLogin={() => navigatePublic('login')}
       />
     )
   }
