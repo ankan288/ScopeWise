@@ -120,6 +120,7 @@ function App() {
   const [editor, setEditor] = useState<Key | null>(null)
   const [skip, setSkip] = useState<Key[]>([])
   const [waitUntil, setWait] = useState(0)
+  const [liveUnavailable, setLiveUnavailable] = useState(false)
   const [projectId, setProjectId] = useState(
     () => 'proj-' + (crypto.randomUUID?.() || Date.now()),
   )
@@ -179,7 +180,9 @@ function App() {
     const ctrl = new AbortController()
     const t = setTimeout(() => ctrl.abort(), 5000)
     request('/health', ctrl.signal)
-      .then((r) => setMode(r.mode))
+      .then((r) =>
+        setMode(r.mode === 'live' && r.live_ready === false ? 'manual' : r.mode),
+      )
       .catch(() => setMode('offline'))
       .finally(() => clearTimeout(t))
     return () => ctrl.abort()
@@ -475,7 +478,12 @@ function App() {
       return setError(
         'Session limit reached. Copy your brief before starting over.',
       )
-    function review(out?: Output, notice = '', creep: ScopeCreepAlert[] = []) {
+    function review(
+      out?: Output,
+      notice = '',
+      creep: ScopeCreepAlert[] = [],
+      analysisFailed = false,
+    ) {
       setStage({
         messages: next,
         rows: current?.decisions || blank(),
@@ -485,6 +493,7 @@ function App() {
         notice,
         checked: false,
         editOnly: false,
+        analysisFailed,
       })
       setActive(out?.changes[0]?.field || 'scope')
       setError('')
@@ -507,6 +516,7 @@ function App() {
       (out) => {
         if (out.base_version !== version - 1 || !Array.isArray(out.changes))
           throw new Error()
+        setLiveUnavailable(false)
         review(out)
         if (next.length > 1 && current?.decisions) {
           const scCtrl = new AbortController()
@@ -527,10 +537,52 @@ function App() {
             .catch(() => {})
         }
       },
-      (err) =>
-        [413, 422].includes(err.code)
+      (err) => {
+        if (mode === 'live' && ![413, 422].includes(err.code)) {
+          setLiveUnavailable(true)
+        }
+        return [413, 422].includes(err.code)
           ? setError(err.message)
-          : review(undefined, err.message),
+          : review(undefined, err.message, [], true)
+      },
+    )
+  }
+  function retryAnalysis() {
+    if (!stage || busy || Date.now() < waitUntil) return
+    const msgs = stage.messages
+    run(
+      '/v1/analyze',
+      {
+        base_version: version - 1,
+        messages: msgs,
+        current: current?.decisions || [],
+      },
+      (out) => {
+        if (out.base_version !== version - 1 || !Array.isArray(out.changes))
+          throw new Error()
+        setLiveUnavailable(false)
+        setStage({
+          messages: msgs,
+          rows: current?.decisions || blank(),
+          suggestions: out.changes || [],
+          warnings: out.warnings || [],
+          scopeCreep: [],
+          notice: '',
+          checked: false,
+          editOnly: false,
+          analysisFailed: false,
+        })
+        setActive(out.changes[0]?.field || 'scope')
+        setError('')
+      },
+      (err) => {
+        if (mode === 'live' && ![413, 422].includes(err.code)) {
+          setLiveUnavailable(true)
+        }
+        setStage((prev) =>
+          prev ? { ...prev, notice: err.message, analysisFailed: true } : prev,
+        )
+      },
     )
   }
   function editExisting(key?: Key) {
@@ -567,7 +619,7 @@ function App() {
         question:
           r.field === 'commerce' && isSample
             ? 'Should deposits be accepted online, or should all payments stay offline?'
-            : r.question,
+            : c.question || r.question,
       })
     }
     decide({
@@ -575,6 +627,7 @@ function App() {
       value: c.value,
       evidence: c.evidence,
       status: c.status === 'unclear' ? 'unclear' : 'confirmed',
+      question: c.question || r.question,
     })
   }
   function save() {
@@ -656,9 +709,16 @@ function App() {
             Scope<span>Wise</span>
           </div>
           <div className="flex gap-4 items-center">
-            <span className={'mode ' + mode}>
+            <span
+              className={
+                'mode ' +
+                (mode === 'live' && liveUnavailable ? 'offline' : mode)
+              }
+            >
               {mode === 'fixture' ? <FlaskConical /> : <i />}
-              {modeNames[mode]}
+              {mode === 'live' && liveUnavailable
+                ? 'Gemini unavailable'
+                : modeNames[mode]}
             </span>
             {!portalToken && (
               <button
@@ -1171,7 +1231,20 @@ function App() {
                   messages={stage.messages}
                   quotes={quotes}
                 />
-                {stage.notice && <p className="notice">{stage.notice}</p>}
+                {stage.notice && (
+                  <div className="notice between wrap gap-2">
+                    <span>{stage.notice}</span>
+                    {stage.analysisFailed && !apimode && (
+                      <button
+                        className="secondary"
+                        disabled={busy}
+                        onClick={retryAnalysis}
+                      >
+                        Retry analysis
+                      </button>
+                    )}
+                  </div>
+                )}
                 {!!stage.scopeCreep?.length && (
                   <div
                     className="card creep-card"
@@ -1330,7 +1403,11 @@ function App() {
                       >
                         <span>{labels[r.field]}</span>
                         <span className={'chip ' + (c ? 'pending' : r.status)}>
-                          {c ? 'Review' : r.status}
+                          {c
+                            ? 'Review'
+                            : stage.analysisFailed && r.status === 'missing'
+                              ? 'Not analysed'
+                              : r.status}
                         </span>
                         <ChevronDown className={open ? 'rotate-180' : ''} />
                       </button>

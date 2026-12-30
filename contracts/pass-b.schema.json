@@ -35,6 +35,10 @@
             "minLength": 1,
             "maxLength": 240,
             "pattern": "\\S"
+          },
+          "question": {
+            "type": ["string", "null"],
+            "maxLength": 240
           }
         },
         "required": [

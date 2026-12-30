@@ -28,6 +28,7 @@ export type Change = {
   value: string | null
   evidence: Quote[]
   reason: string
+  question?: string | null
 }
 export type Output = {
   request_id: string
@@ -94,6 +95,7 @@ export type Stage = {
   notice: string
   checked: boolean
   editOnly: boolean
+  analysisFailed?: boolean
 }
 export const demo = catalog.sample
 export const rules = catalog.catalog

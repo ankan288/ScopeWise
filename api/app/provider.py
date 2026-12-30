@@ -98,12 +98,13 @@ async def gemini(stage, data):
     if not key:
         raise ProviderError("No server key is configured. Use manual review.")
     opts = types.HttpOptions(
-        timeout=12000, retry_options=types.HttpRetryOptions(attempts=1)
+        timeout=20000, retry_options=types.HttpRetryOptions(attempts=1)
     )
     config = types.GenerateContentConfig(
         system_instruction=PROMPTS[stage],
         response_mime_type="application/json",
         response_json_schema=SCHEMAS[stage],
+        thinking_config=types.ThinkingConfig(thinking_budget=0),
     )
     try:
         async with genai.Client(api_key=key, http_options=opts).aio as client:
@@ -133,7 +134,7 @@ async def analyze_live(req: Analyze, send=None):
         nonlocal budget
         while True:
             try:
-                return await asyncio.wait_for(call(stage, payload), timeout=12)
+                return await asyncio.wait_for(call(stage, payload), timeout=20)
             except (
                 TimeoutError,
                 asyncio.TimeoutError,
@@ -146,7 +147,7 @@ async def analyze_live(req: Analyze, send=None):
                 if not budget:
                     raise ProviderError(retry=True) from None
                 budget -= 1
-                await asyncio.sleep(0.2)
+                await asyncio.sleep(1.5 if send is None else 0.05)
 
     source = {m.id: m.text for m in req.messages}
     latest = req.messages[-1].id
@@ -162,6 +163,24 @@ async def analyze_live(req: Analyze, send=None):
     unique(extracted)
     valid = {}
     for c in extracted:
+        snapped = []
+        for e in c.evidence:
+            src_text = source.get(e.source, "")
+            if e.quote in src_text:
+                snapped.append(e)
+            else:
+                clean_q = e.quote.strip(" .,\"'").lower()
+                idx = src_text.lower().find(clean_q) if clean_q else -1
+                if idx != -1:
+                    snapped.append(
+                        Evidence(
+                            source=e.source,
+                            quote=src_text[idx : idx + len(clean_q)],
+                        )
+                    )
+                else:
+                    snapped.append(e)
+        c.evidence = snapped
         if not any(e.source == latest for e in c.evidence) or any(
             e.quote not in source.get(e.source, "") for e in c.evidence
         ):
@@ -208,6 +227,7 @@ async def analyze_live(req: Analyze, send=None):
                 evidence=c.evidence,
                 value=c.claim if state == "pending_review" else None,
                 reason=reason,
+                question=v.question if v.question and state != "pending_review" else None,
             )
         )
     return output
