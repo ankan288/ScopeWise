@@ -207,6 +207,7 @@ def test_change_request_is_preserved():
     assert share().status_code == 409
     p = client.get("/v1/projects/bakery").json()
     assert p["portals"][0]["comment"] == "Test note"
+    assert client.get("/v1/projects").json()["projects"][0]["changes_requested"]
     assert not p["approved_version"]
 
 

@@ -9,6 +9,10 @@ client = TestClient(main.app)
 
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
+    main.rate_buckets.clear()
+    client.cookies.clear()
+    monkeypatch.setenv("SMTP_HOST", "mail.invalid")
+    monkeypatch.setenv("SMTP_FROM", "demo@example.com")
     monkeypatch.setenv("SCOPEWISE_DB_PATH", str(tmp_path / "auth_test.db"))
     monkeypatch.setenv("APP_MODE", "fixture")
 
@@ -99,3 +103,18 @@ def test_weak_password_and_forgot_password():
     )
     assert forgot.status_code == 200
     assert forgot.json()["ok"] is True
+
+
+def test_reset_by_email(monkeypatch):
+    from app import mail
+    sent = []
+    monkeypatch.setattr(mail, "deliver", lambda *args: sent.append(args))
+    user = dict(full_name="Alice Test", email="alice@example.com", password="DemoPassword123")
+    assert client.post('/v1/auth/register',json=user).is_success
+    assert client.post('/v1/auth/forgot-password',json={"email":user['email']}).is_success
+    assert sent[0][0]==user['email']
+    payload=dict(token=sent[0][2].splitlines()[2],new_password='AnotherPassword2')
+    assert client.post('/v1/auth/reset-password',json=payload).is_success
+    assert client.get('/v1/auth/me').status_code==401
+    assert client.post('/v1/auth/reset-password',json=payload).status_code==400
+    assert client.post('/v1/auth/login',json=dict(email=user['email'],password=payload['new_password'])).is_success
