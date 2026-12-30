@@ -1,3 +1,4 @@
+import psycopg
 from . import intake
 import asyncio
 import httpx
@@ -147,6 +148,7 @@ async def conflict(_, exc):
 
 
 @app.exception_handler(sqlite3.Error)
+@app.exception_handler(psycopg.Error)
 async def storage_unavailable(_, exc):
     return error(
         503,
@@ -245,7 +247,7 @@ def ready():
     try:
         with storage._connect() as conn:
             conn.execute("SELECT id FROM projects LIMIT 1")
-    except (sqlite3.Error, OSError):
+    except (sqlite3.Error, psycopg.Error, OSError):
         return error(503, "storage", "Project storage unavailable.")
     return {"ready": True}
 
