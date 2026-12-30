@@ -130,10 +130,19 @@ async def invalid(request, exc):
 @app.get("/health")
 def health():
     m = mode()
-    live_ready = m != "live" or bool(
-        os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+    has_gemini = bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
+    has_grok = bool(
+        os.getenv("GROK_API_KEY")
+        or os.getenv("XAI_API_KEY")
+        or os.getenv("GROQ_API_KEY")
     )
-    return {"status": "ok", "mode": m, "live_ready": live_ready}
+    live_ready = m != "live" or has_gemini or has_grok
+    return {
+        "status": "ok",
+        "mode": m,
+        "live_ready": live_ready,
+        "fallback_configured": has_grok,
+    }
 
 
 @app.post("/v1/check", response_model=Readiness)

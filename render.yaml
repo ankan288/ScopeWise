@@ -12,6 +12,10 @@ services:
         value: gemini-3-flash-preview
       - key: GEMINI_API_KEY
         sync: false
+      - key: GROK_API_KEY
+        sync: false
+      - key: GROK_MODEL
+        sync: false
       - key: ALLOWED_ORIGIN
         sync: false
       - key: SCOPEWISE_DB_PATH

@@ -90,6 +90,71 @@ def gemini_model():
     return os.getenv("GEMINI_MODEL") or "gemini-3-flash-preview"
 
 
+def grok_config():
+    key = (
+        os.getenv("GROK_API_KEY")
+        or os.getenv("XAI_API_KEY")
+        or os.getenv("GROQ_API_KEY")
+    )
+    if not key:
+        return None
+    if os.getenv("GROQ_API_KEY") or key.startswith("gsk_"):
+        return (
+            key,
+            "https://api.groq.com/openai/v1/chat/completions",
+            os.getenv("GROK_MODEL")
+            or os.getenv("GROQ_MODEL")
+            or "llama-3.3-70b-versatile",
+        )
+    return (
+        key,
+        "https://api.x.ai/v1/chat/completions",
+        os.getenv("GROK_MODEL") or "grok-3-mini",
+    )
+
+
+async def grok(stage, data):
+    cfg = grok_config()
+    if not cfg:
+        raise ProviderError("No fallback Grok key is configured.")
+    key, url, model = cfg
+    sys_prompt = (
+        PROMPTS[stage]
+        + "\n\nReturn ONLY a JSON object matching this JSON Schema:\n"
+        + json.dumps(SCHEMAS[stage], ensure_ascii=False)
+    )
+    body = {
+        "model": model,
+        "temperature": 0,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
+        ],
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            resp = await client.post(
+                url,
+                headers={"Authorization": f"Bearer {key}"},
+                json=body,
+            )
+        if resp.status_code == 429 or 500 <= resp.status_code < 600:
+            raise ProviderError(retry=True)
+        if resp.status_code >= 400:
+            raise ProviderError()
+        text = resp.json()["choices"][0]["message"]["content"]
+        if not text:
+            raise ProviderError()
+        return text
+    except ProviderError:
+        raise
+    except httpx.TransportError:
+        raise ProviderError(retry=True) from None
+    except Exception:
+        raise ProviderError() from None
+
+
 async def gemini(stage, data):
     from google import genai
     from google.genai import errors, types
@@ -126,12 +191,14 @@ def unique(rows):
         raise ProviderError()
 
 
-async def analyze_live(req: Analyze, send=None):
+async def analyze_live(req: Analyze, send=None, fallback=None):
     call = send or gemini
+    backup = fallback or (grok if (send is None and grok_config()) else None)
+    using_backup = False
     budget = 1
 
     async def run(stage, payload):
-        nonlocal budget
+        nonlocal budget, call, using_backup
         while True:
             try:
                 return await asyncio.wait_for(call(stage, payload), timeout=20)
@@ -142,6 +209,11 @@ async def analyze_live(req: Analyze, send=None):
                 httpx2.TransportError,
                 ProviderError,
             ) as exc:
+                if backup and not using_backup:
+                    call = backup
+                    using_backup = True
+                    budget = 1
+                    continue
                 if isinstance(exc, ProviderError) and not exc.retry:
                     raise
                 if not budget:
