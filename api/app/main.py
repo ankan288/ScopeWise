@@ -34,7 +34,7 @@ from .contracts import (
     readiness,
     readiness_score,
 )
-from .provider import ProviderError, fixture, analyze_live, detect_scope_creep
+from .provider import ANALYSIS_SECONDS, ProviderError, fixture, analyze_live, detect_scope_creep
 from . import security, storage
 
 load_dotenv(ROOT / "api/.env")
@@ -486,9 +486,6 @@ def portal_respond(token: str, data: PortalRespond, tasks: BackgroundTasks):
         tasks.add_task(mail.deliver, recipient, "ScopeWise review update",
             f"Version {portal['version']} of {portal['title']} was reviewed. Status is {portal['status'].replace('_',' ')}. Open Projects to see the response.")
     return portal
-
-
-ANALYSIS_SECONDS = 22
 
 
 @app.post("/v1/analyze", response_model=Analysis)

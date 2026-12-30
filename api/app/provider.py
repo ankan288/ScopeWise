@@ -248,18 +248,21 @@ def unique(rows):
 PRIMARY_SECONDS = 5
 BACKUP_SECONDS = 7
 SOLO_SECONDS = 9
+ANALYSIS_SECONDS = 22
 
 
 async def analyze_live(req: Analyze, send=None, fallback=None):
     primary = call = send or gemini
     backup = fallback or (grok if (send is None and grok_config()) else None)
     using_backup = False
+    deadline = time.monotonic() + ANALYSIS_SECONDS
+    rate_retries = 3
     budget = 1
     switched = False
     primary_retryable = False
 
     async def run(stage, payload):
-        nonlocal budget, call, using_backup, switched, primary_retryable
+        nonlocal budget, call, using_backup, switched, primary_retryable, rate_retries
         while True:
             name = backup_name() if using_backup else "gemini"
             limit = (BACKUP_SECONDS if using_backup else PRIMARY_SECONDS) if backup else SOLO_SECONDS
@@ -280,14 +283,19 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
                     wait = runtime.remaining(name)
                 elif not exc.retry:
                     raise
-                # A second pass and the HTTP response still need time. Long
-                # cooldowns belong to the caller, not a sleeping web worker.
-                if not budget or wait > 5:
-                    if wait:
+                if wait:
+                    # Retry-After may be rounded down. Leave headroom for
+                    # extraction plus verification, or just verification.
+                    reserve = 8 if stage == "a" else 4
+                    pause = wait + random.uniform(0.4, 0.8)
+                    if not rate_retries or time.monotonic() + pause + reserve >= deadline:
                         raise ProviderError(retry=True, status=429, delay=wait) from None
-                    raise
-                budget -= 1
-                pause = max(wait, 0.5 if send is None else 0.01) + random.uniform(0.01, 0.15)
+                    rate_retries -= 1
+                else:
+                    if not budget:
+                        raise
+                    budget -= 1
+                    pause = (0.5 if send is None else 0.01) + random.uniform(0.01, 0.15)
                 runtime.log.info("ai provider=%s stage=%s retry_in=%.2f", name, stage, pause)
                 await asyncio.sleep(pause)
 
