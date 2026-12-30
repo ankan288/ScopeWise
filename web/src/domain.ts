@@ -97,6 +97,7 @@ export type ProjectSummary = {
   updated_at: string
 }
 export type PendingApproval = {
+  expires_at:string
   token: string
   project_id: string
   project_title: string

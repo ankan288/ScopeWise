@@ -1,6 +1,6 @@
 # ScopeWise • Team Olympus
 
-ScopeWise helps a freelancer turn a fictional website request into a versioned brief. Review evidence, resolve questions, export a PDF and collect a response for a specific version. The launcher and some configuration names retain the original BriefReady name.
+ScopeWise helps a freelancer turn a website request into a versioned brief. Review evidence, resolve questions, export a PDF and collect a response for a specific version. The launcher and some configuration names retain the original BriefReady name.
 
 Sign in to access your own projects. The first account administers roles. Provision it privately before opening registration. New editors can create and edit their own projects. Only the owner role can delete. Accounts never share a project list. Reviewers use a version-specific link. A typed name is not identity verification.
 
@@ -131,3 +131,11 @@ Pass `--env-file api/.env` before the image name to choose a mode. The container
 ## Limitations
 
 The app supports one English website conversation of up to ten messages with 4,000 characters per message and 16,000 overall. The backend rejects requests above 128 KiB. A missing source or failed meaning check cannot become a model-confirmed item. A human can still enter an incorrect interpretation in manual review. Screenshots show simulated client exchanges. No participant feedback, verified individual contributions, public repository or hosting is claimed.
+
+## Change review and operations
+
+* Open **Import a message or voice note** to preview UTF-8 chat exports, plain-text EML, DOCX paragraphs, PDF text from the first 20 pages, or screenshots. The server accepts up to 4 MiB. Trim the preview to 4,000 characters per message. For local installs, add Poppler (pdftotext) and Tesseract with English, Bengali and Hindi data to PATH. Docker includes them. Browser dictation depends on browser support. Consented recording uploads require live Gemini. Obtain client permission before sharing sensitive material.
+* In **Brief**, use **Change estimate, negotiation & documents**. Verify hours, rate, baseline and added days. The local quote uses whole currency units. AI suggestions in English, Hindi or Bengali use the configured live provider and never modify the quote automatically. Review the text templates before sending. Saving a change appends its terms and resets approval. A certificate records a named portal response only.
+* New approval links last 1 to 30 days, default 7. Existing links expire seven days after creation on upgrade. Keep links private. Anyone holding a valid link can view the version including source messages. Choose **Projects** to revoke a pending link, see review deadlines or draft a reminder in the local email client. Confirmed requirements can receive individual comments. A revision requires **Request changes**. The open brief checks for a client response every ten seconds while idle. The dashboard counts current approvals and saved revisions.
+* Set SMTP_HOST, SMTP_PORT (465 by default), SMTP_FROM and credentials in api/.env for implicit TLS delivery of reset codes and notifications. On the same host with the same database and environment, optionally schedule `cd api && python -m app.reminders` hourly. This sends owners one reminder in the final 24 hours of each pending review. Client reminders stay under user control.
+* Monitor /health for process and provider configuration and /ready for database access. Run a single instance with persistent SQLite storage. Back up the database before upgrades. Rebuild web/dist after switching branches. CI exercises the offline workflow and packages the built app. Live model output, microphone permissions, SMTP delivery and hosted storage require separate deployment checks.

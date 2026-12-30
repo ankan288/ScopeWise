@@ -1,0 +1,35 @@
+name: Verify ScopeWise
+on: [pull_request, push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  application:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI_CONTAINER: "1"
+      REQUIRE_AUTH: "true"
+      APP_MODE: fixture
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r api/requirements.txt playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: sudo apt-get install -y poppler-utils tesseract-ocr
+      - run: npm ci && npm run test:ci && npm run build
+        working-directory: web
+      - run: python -m pytest -q
+        working-directory: api
+      - run: python tests/browser.py && python tests/additional.py
+      - run: |
+          git archive --format=zip -o ScopeWise.zip HEAD
+          zip -qr ScopeWise.zip web/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScopeWise-demo
+          path: ScopeWise.zip

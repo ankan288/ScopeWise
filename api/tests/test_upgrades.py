@@ -11,6 +11,8 @@ client = TestClient(main.app)
 
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
+    main.rate_buckets.clear()
+    client.cookies.clear()
     monkeypatch.setenv("SCOPEWISE_DB_PATH", str(tmp_path / "test.db"))
     monkeypatch.setenv("REQUIRE_AUTH", "false")
     monkeypatch.setenv("APP_MODE", "fixture")
@@ -438,3 +440,71 @@ def test_estimate_limits():
     from app.contracts import Order
     with pytest.raises(ValueError):
         Order(change="Checkout", currency="INR", base=5000, rate=500, hours=-1, days=1)
+
+
+def test_revocation_expiry_and_requirement_feedback(monkeypatch):
+    from app import storage
+    assert client.get("/ready").is_success
+    assert save(snapshot(3)).is_success
+    url = "/v1/portal/" + share().json()["token"]
+    assert client.post(url + "/revoke").is_success
+    assert client.get(url).status_code == 404
+    review = share().json()
+    with monkeypatch.context() as m:
+        m.setattr(storage, "_now", lambda: review["expires_at"])
+        assert client.get("/v1/portal/" + review["token"]).status_code == 404
+        assert respond(review["token"]).status_code == 409
+    token = share().json()["token"]
+    assert token != review["token"]
+    data = dict(client_name="A", action="approve", items={"scope": {"verdict":"Revise","note":"Add cart"}})
+    path = "/v1/portal/" + token + "/respond"
+    assert client.post(path, json=data).status_code == 422
+    data["action"] = "request_changes"
+    assert "Add cart" in client.post(path, json=data).json()["comment"]
+
+
+def test_change_renewal():
+    v = snapshot(3)
+    assert save(v).is_success
+    first = respond(share().json()["token"]).json()["snapshot"]
+    order = dict(change="Add payments", currency="INR", base=1000, rate=200, hours=3, days=1)
+    updated = dict(v, version=4, orders=[order])
+    assert save(first, updated).json()["approved_version"] is None
+    assert respond(share(4).json()["token"]).json()["snapshot"]["orders"] == [order]
+    order["hours"] = 7
+    assert save(first, updated).status_code == 409
+
+
+def test_impact_uses_reviewed_figures(monkeypatch):
+    from app import provider
+    payload = dict(change="Add checkout", currency="INR", base=2000, rate=300,
+                   hours=5, days=1, brief="Landing page", tone="Firm", language="Hindi")
+    assert client.post("/v1/impact",json=payload).status_code == 503
+    monkeypatch.setenv("APP_MODE","live")
+    assert client.post("/v1/impact",json=payload).status_code == 401
+    user = dict(email="review@example.com",full_name="Test Owner",password="FixtureOwner123")
+    assert client.post("/v1/auth/register",json=user).is_success
+
+    async def fake(stage, data):
+        assert stage == "impact"
+        assert data["total"] == 3500 and data["extra"] == 1500
+        return json.dumps(dict(risks=["Delivery"],suggested_hours=8,reply="Review terms"))
+
+    monkeypatch.setattr(provider, "gemini", fake)
+    assert client.post("/v1/impact",json=payload).json()["suggested_hours"] == 8
+
+
+def test_owner_reminder_only_once(monkeypatch):
+    from app import reminders
+    monkeypatch.setenv("REQUIRE_AUTH", "true")
+    main.rate_buckets.clear()
+    with TestClient(main.app) as owner:
+        user = dict(email="owner@example.com",full_name="Owner",password="FixtureOwner123")
+        assert owner.post("/v1/auth/register",json=user).is_success
+        assert owner.post("/v1/projects",json=dict(id="demo",title="A",history=[snapshot(3)])).is_success
+        assert owner.post("/v1/projects/demo/portal",json=dict(version=3,days=1)).is_success
+        calls = []
+        monkeypatch.setattr(reminders.mail, "deliver", lambda *args: calls.append(args) or True)
+        assert reminders.run() == 1
+        assert reminders.run() == 0
+        assert calls[0][0] == user["email"]

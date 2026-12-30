@@ -101,6 +101,13 @@ try:
             page.goto(base)
             register_owner(page)
             say("Demo mode")
+            page.get_by_text("Import a message or voice note", exact=True).click()
+            page.get_by_label("Import client file").set_input_files(
+                {"name":"chat.txt","mimeType":"text/plain","buffer":b"Please add a menu"}
+            )
+            click("Append to message")
+            expect(page.locator("#message")).to_have_value("Please add a menu")
+            page.get_by_text("Import a message or voice note", exact=True).click()
             for bad in ["   ", "w" * 4001]:
                 page.locator("#message").fill(bad)
                 click("Analyse request")
@@ -134,6 +141,16 @@ try:
             )
             review(2, ["Confirm"] * 3, 2)
             review(3, ["Confirm"] * 4, 0)
+            estimate = page.get_by_text("Change estimate, negotiation & documents", exact=True)
+            estimate.click()
+            page.get_by_label("Requested change", exact=True).fill("Add checkout")
+            page.get_by_label("Current total").fill("25000")
+            page.get_by_label("Hourly rate").fill("500")
+            page.get_by_label("Extra hours").fill("4")
+            expect(page.locator("body")).to_contain_text("revised total INR 27000")
+            click("Review risks & draft with AI")
+            expect(page.locator("body")).to_contain_text("AI unavailable")
+            estimate.click()
             for _ in range(2):
                 click("Copy brief")
                 draft = page.evaluate("navigator.clipboard.readText()")
@@ -170,6 +187,9 @@ try:
                 client.on("pageerror", lambda error: errors.append(str(error)))
                 client.goto(url)
                 client.get_by_label("Your name").fill("Asha Rao")
+                if action == "Request changes":
+                    client.get_by_text("Review individual requirements", exact=True).click()
+                    client.locator("select").first.select_option("Revise")
                 client.get_by_label("Notes or requested changes").fill(note)
                 client.get_by_role("button", name=action, exact=True).click()
                 expect(client.locator("body")).to_contain_text(result)
@@ -230,6 +250,8 @@ try:
                 "Request changes", "Changes requested by Asha Rao", "Revise the menu"
             )
             expect(page.locator("body")).to_contain_text("Revise the menu")
+            say("Version 4 · Changes requested")
+            expect(page.locator("body")).to_contain_text("Revise —")
             expect(btn("Record approval")).to_be_disabled()
             expect(btn("Client portal")).to_have_count(0)
             click("Projects")

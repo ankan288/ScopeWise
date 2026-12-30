@@ -123,6 +123,13 @@ def _connect() -> sqlite3.Connection:
         )
         """
     )
+    columns = {r[1] for r in conn.execute("PRAGMA table_info(portals)")}
+    if "expires_at" not in columns:
+        conn.execute("ALTER TABLE portals ADD COLUMN expires_at TEXT")
+    conn.execute("""UPDATE portals SET expires_at=strftime('%Y-%m-%dT%H:%M:%f+00:00',created_at,'+7 days')
+                    WHERE expires_at IS NULL""")
+    conn.execute("CREATE INDEX IF NOT EXISTS review_deadlines ON portals(status, expires_at)")
+    conn.execute("UPDATE portals SET status='expired' WHERE status='pending' AND expires_at<=?", (_now(),))
     conn.commit()
     return conn
 
@@ -151,7 +158,7 @@ def list_projects(owner: str) -> dict:
         ).fetchall()
         pending = conn.execute(
             """
-            SELECT pt.token, pt.project_id, pt.version, pt.created_at,
+            SELECT pt.token, pt.project_id, pt.version, pt.created_at, pt.expires_at,
                    p.title AS project_title, p.client_name, p.client_email
             FROM portals pt
             JOIN projects p ON p.id = pt.project_id
@@ -319,7 +326,7 @@ def delete_project(project_id: str, owner: str) -> bool:
         return cur.rowcount > 0
 
 
-def create_portal(project_id: str, version: int, owner: str) -> dict | None:
+def create_portal(project_id: str, version: int, owner: str, days: int = 7) -> dict | None:
     with _connect() as conn:
         conn.execute("BEGIN IMMEDIATE")
         project = conn.execute(
@@ -334,7 +341,7 @@ def create_portal(project_id: str, version: int, owner: str) -> dict | None:
             raise Conflict("Only the latest ready, unapproved version can be shared.")
         existing = conn.execute(
             """SELECT * FROM portals WHERE project_id=? AND version=?
-               AND status!='superseded' ORDER BY created_at DESC LIMIT 1""",
+               AND status IN ('pending','approved','changes_requested') ORDER BY created_at DESC LIMIT 1""",
             (project_id, version),
         ).fetchone()
         if existing:
@@ -345,12 +352,13 @@ def create_portal(project_id: str, version: int, owner: str) -> dict | None:
             return dict(existing)
         token = secrets.token_urlsafe(24)
         created_at = _now()
+        expires_at = (datetime.fromisoformat(created_at) + timedelta(days=days)).isoformat()
         conn.execute(
             """
-            INSERT INTO portals (token, project_id, version, created_at, status)
-            VALUES (?, ?, ?, ?, 'pending')
+            INSERT INTO portals (token, project_id, version, created_at, status, expires_at)
+            VALUES (?, ?, ?, ?, 'pending', ?)
             """,
-            (token, project_id, version, created_at),
+            (token, project_id, version, created_at, expires_at),
         )
         conn.commit()
     return {
@@ -358,14 +366,24 @@ def create_portal(project_id: str, version: int, owner: str) -> dict | None:
         "project_id": project_id,
         "version": version,
         "created_at": created_at,
+        "expires_at": expires_at,
         "status": "pending",
     }
+
+
+def revoke(token, owner):
+    with _connect() as conn:
+        return conn.execute(
+            """UPDATE portals SET status='revoked' WHERE token=? AND status='pending'
+               AND project_id IN (SELECT id FROM projects WHERE owner_id=?)""",
+            (token, owner),
+        ).rowcount
 
 
 def get_portal(token: str) -> dict | None:
     with _connect() as conn:
         row = conn.execute("SELECT * FROM portals WHERE token = ?", (token,)).fetchone()
-    if not row:
+    if not row or row["status"] == "revoked" or row["expires_at"] <= _now():
         return None
     proj = get_project(row["project_id"])
     if not proj:
@@ -391,6 +409,7 @@ def get_portal(token: str) -> dict | None:
         "client_name": row["client_name"],
         "comment": row["comment"],
         "created_at": row["created_at"],
+        "expires_at": row["expires_at"],
         "responded_at": row["responded_at"],
         "snapshot": snapshot,
     }
@@ -414,6 +433,7 @@ def respond_portal(
         current = Snapshot.model_validate(snap)
         if (
             row["status"] != "pending"
+            or row["expires_at"] <= _now()
             or row["version"] != current.version
             or not current.ready
             or current.approved
