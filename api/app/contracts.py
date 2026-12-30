@@ -280,3 +280,63 @@ class PortalRespond(Model):
     action: Literal["approve", "request_changes"]
     client_name: str = Field(min_length=1, max_length=120, pattern=r"\S")
     comment: str = Field(default="", max_length=2000)
+
+
+EmailStr = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=3,
+        max_length=254,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+    ),
+]
+
+
+def _validate_password_strength(password: str) -> str:
+    if len(password) < 8:
+        raise ValueError("Password must be at least 8 characters long.")
+    if not any(c.isalpha() for c in password) or not any(c.isdigit() for c in password):
+        raise ValueError("Password must include at least one letter and one number.")
+    return password
+
+
+class RegisterRequest(Model):
+    full_name: str = Field(min_length=1, max_length=120, pattern=r"\S")
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+
+    @model_validator(mode="after")
+    def check_password(self):
+        _validate_password_strength(self.password)
+        return self
+
+
+class LoginRequest(Model):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+
+
+class ForgotPasswordRequest(Model):
+    email: EmailStr
+
+
+class ResetPasswordRequest(Model):
+    token: str = Field(min_length=1, max_length=128, pattern=r"\S")
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @model_validator(mode="after")
+    def check_password(self):
+        _validate_password_strength(self.new_password)
+        return self
+
+
+class UserPublic(Model):
+    id: str
+    full_name: str
+    email: str
+
+
+class AuthResponse(Model):
+    token: str
+    user: UserPublic

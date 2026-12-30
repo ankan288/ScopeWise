@@ -13,11 +13,16 @@ from .contracts import (
     ROOT,
     Analysis,
     Analyze,
+    AuthResponse,
     Check,
+    ForgotPasswordRequest,
+    LoginRequest,
     PortalCreate,
     PortalRespond,
     ProjectSave,
     Readiness,
+    RegisterRequest,
+    ResetPasswordRequest,
     ScopeCreepRequest,
     ScopeCreepResponse,
     readiness,
@@ -91,8 +96,9 @@ async def protect(request: Request, call_next):
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[os.getenv("ALLOWED_ORIGIN", "http://localhost:5173")],
+    allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
     expose_headers=["Retry-After"],
 )
 
@@ -114,6 +120,10 @@ async def storage_unavailable(_, exc):
 
 @app.exception_handler(RequestValidationError)
 async def invalid(request, exc):
+    if request.url.path.startswith("/v1/auth"):
+        detail = exc.errors()[0].get("msg", "") if exc.errors() else ""
+        msg = detail.replace("Value error, ", "") if detail else "Check your email and password."
+        return error(422, "invalid_auth_input", msg)
     if request.url.path.startswith("/v1/projects"):
         return error(
             422,
@@ -125,6 +135,80 @@ async def invalid(request, exc):
         "invalid_input",
         "Check the input limits, priority, message order and exact source quotes.",
     )
+
+
+SESSION_COOKIE = "scopewise_session"
+
+
+def _extract_token(request: Request) -> str | None:
+    auth = request.headers.get("Authorization", "")
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+        if token:
+            return token
+    return request.cookies.get(SESSION_COOKIE)
+
+
+def _auth_json_response(auth_data: dict, status_code: int = 200) -> JSONResponse:
+    res = JSONResponse(auth_data, status_code=status_code)
+    res.set_cookie(
+        key=SESSION_COOKIE,
+        value=auth_data["token"],
+        httponly=True,
+        samesite="lax",
+        max_age=7 * 24 * 3600,
+        path="/",
+    )
+    return res
+
+
+@app.post("/v1/auth/register", response_model=AuthResponse)
+def auth_register(data: RegisterRequest):
+    auth_data = storage.register_user(data.full_name, data.email, data.password)
+    return _auth_json_response(auth_data, status_code=201)
+
+
+@app.post("/v1/auth/login", response_model=AuthResponse)
+def auth_login(data: LoginRequest):
+    auth_data = storage.login_user(data.email, data.password)
+    if not auth_data:
+        return error(401, "invalid_credentials", "Invalid email or password.")
+    return _auth_json_response(auth_data)
+
+
+@app.get("/v1/auth/me")
+def auth_me(request: Request):
+    token = _extract_token(request)
+    user = storage.get_session_user(token or "")
+    if not user:
+        return error(401, "unauthorized", "Please log in to continue.")
+    return {"user": user}
+
+
+@app.post("/v1/auth/logout")
+def auth_logout(request: Request):
+    token = _extract_token(request)
+    if token:
+        storage.delete_session(token)
+    res = JSONResponse({"ok": True})
+    res.delete_cookie(key=SESSION_COOKIE, path="/")
+    return res
+
+
+@app.post("/v1/auth/forgot-password")
+def auth_forgot_password(data: ForgotPasswordRequest):
+    storage.create_password_reset(data.email)
+    return {
+        "ok": True,
+        "message": "If an account exists for that email, password reset instructions have been prepared.",
+    }
+
+
+@app.post("/v1/auth/reset-password")
+def auth_reset_password(data: ResetPasswordRequest):
+    if not storage.reset_password_with_token(data.token, data.new_password):
+        return error(400, "invalid_reset_token", "Invalid or expired reset code.")
+    return {"ok": True, "message": "Password updated. You can now log in."}
 
 
 @app.get("/health")
