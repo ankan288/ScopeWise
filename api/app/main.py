@@ -1,5 +1,7 @@
 from . import intake
 import asyncio
+import httpx
+import httpx2
 import os
 import time
 import sqlite3
@@ -238,6 +240,16 @@ def auth_reset_password(data: ResetPasswordRequest):
     return {"ok": True, "message": "Password updated. You can now log in."}
 
 
+@app.get("/ready")
+def ready():
+    try:
+        with storage._connect() as conn:
+            conn.execute("SELECT id FROM projects LIMIT 1")
+    except (sqlite3.Error, OSError):
+        return error(503, "storage", "Project storage unavailable.")
+    return {"ready": True}
+
+
 @app.get("/health")
 def health():
     m = mode()
@@ -298,7 +310,7 @@ async def impact(data: Advice, request: Request):
                 payload = dict(data.model_dump(), extra=data.rate * data.hours,
                                total=data.base + data.rate * data.hours)
                 return Suggestion.model_validate_json(await generate("impact", payload))
-            except (ValueError, ProviderError, TimeoutError):
+            except (ValueError, ProviderError, TimeoutError, httpx.TransportError, httpx2.TransportError):
                 continue
     return error(503, "unavailable", "AI unavailable. Use the editable estimate and reply.")
 
@@ -365,10 +377,20 @@ def portal_create(project_id: str, data: PortalCreate, request: Request):
     denied = security.check_rbac(request, "portal")
     if denied:
         return error(*denied)
-    portal = storage.create_portal(project_id, data.version, request.state.uid)
+    portal = storage.create_portal(project_id, data.version, request.state.uid, data.days)
     if not portal:
         return error(404, "not_found", "Project or version not found.")
     return portal
+
+
+@app.post("/v1/portal/{token}/revoke")
+def revoke_portal(token: str, request: Request):
+    denied = security.check_rbac(request, "portal")
+    if denied:
+        return error(*denied)
+    if not storage.revoke(token, request.state.uid):
+        return error(404, "not_found", "No pending review found.")
+    return {"revoked": True}
 
 
 @app.get("/v1/portal/{token}")
@@ -381,7 +403,15 @@ def portal_get(token: str):
 
 @app.post("/v1/portal/{token}/respond")
 def portal_respond(token: str, data: PortalRespond, tasks: BackgroundTasks):
-    portal = storage.respond_portal(token, data.action, data.client_name, data.comment)
+    notes = [data.comment.strip()]
+    for key, item in data.items.items():
+        if item.verdict == "Revise" and data.action == "approve":
+            return error(422, "review", "Request changes to submit a revision.")
+        notes.append(f"{key} · {item.verdict} — {item.note.strip()}")
+    comment = "\n".join(notes).strip()
+    if len(comment) > 2000:
+        return error(422, "review", "Keep all notes together under 2,000 characters.")
+    portal = storage.respond_portal(token, data.action, data.client_name, comment)
     if not portal:
         return error(404, "not_found", "Approval link not found.")
     recipient = storage.project_email(portal["project_id"])

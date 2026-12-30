@@ -171,6 +171,8 @@ function App() {
   const [projectError, setProjectError] = useState('')
   const [working, setWorking] = useState(false)
   const [portalName, setPortalName] = useState('')
+  const [days,setDays]=useState(7)
+  const [items,setItems]=useState<Record<string,{note:string,verdict:string}>>({})
   const [portalComment, setPortalComment] = useState('')
   const [portalBusy, setPortalBusy] = useState(false)
   const [portalErr, setPortalErr] = useState('')
@@ -232,6 +234,7 @@ function App() {
   useEffect(() => {
     setPortalData(null)
     setPortalName('')
+    setItems({})
     setPortalComment('')
     setPortalErr('')
     if (!portalToken) return
@@ -272,6 +275,21 @@ function App() {
       setWorking(false)
     }
   }
+  useEffect(()=>{
+    if(!current?.ready || current.approved || feedback || dirty || reply || modal || dashboard || portalToken || view!=='brief') return
+    const ctrl=new AbortController()
+    const timer=setInterval(async()=>{
+      if(document.hidden)return
+      try{
+        const p=await request('/v1/projects/'+projectId,ctrl.signal)
+        if(ctrl.signal.aborted || p.version!==current.version)return
+        const response=p.portals.find((r:PortalData)=>r.version===p.version && r.status==='changes_requested')
+        if(response)setFeedback(response)
+        if(p.history.at(-1)?.approved)setHistory(p.history)
+      }catch{/* Manual refresh remains available if a background check fails. */}
+    },10000)
+    return ()=>{clearInterval(timer);ctrl.abort()}
+  },[current,projectId,dirty,feedback,reply,modal,dashboard,portalToken,view])
   async function loadProjects() {
     await projectAction(async () => {
       const res = await request('/v1/projects', AbortSignal.timeout(30000))
@@ -381,7 +399,7 @@ function App() {
       const p = await request(
         '/v1/projects/' + projectId + '/portal',
         AbortSignal.timeout(30000),
-        { version: current.version },
+        { version: current.version, days },
       )
       setPortalToken(p.token)
       setModal('portal')
@@ -402,7 +420,7 @@ function App() {
         {
           action,
           client_name: portalName.trim(),
-          comment: portalComment.trim(),
+          items, comment: portalComment.trim(),
         },
       )
       setPortalData(updated)
@@ -1005,6 +1023,17 @@ function App() {
                         onChange={(e) => setPortalName(e.target.value)}
                       />
                     </label>
+                    <details className="my-3"><summary>Review individual requirements</summary>
+                      {portalData.snapshot.decisions.filter(r=>r.status==='confirmed').map(({field,value})=>{
+                        const item=items[field]||{note:'',verdict:'Comment'}
+                        return <div key={field} className="my-3"><strong>{labels[field]}</strong><p>{value}</p>
+                          <select aria-label={labels[field]+' decision'} value={items[field]?.verdict||''} onChange={e=>{const copy={...items};if(e.target.value)copy[field]={...item,verdict:e.target.value};else delete copy[field];setItems(copy)}}>
+                            <option value="">Skip</option><option>Accept</option><option>Revise</option><option>Comment</option>
+                          </select>
+                          <input aria-label={labels[field]+' note'} placeholder="Optional comment" maxLength={240} value={item.note} onChange={e=>setItems({...items,[field]:{...item,note:e.target.value}})}/>
+                        </div>
+                      })}
+                    </details>
                     <label>
                       Notes or requested changes (optional)
                       <textarea
@@ -1163,6 +1192,9 @@ function App() {
                     icon={<ShieldCheck size={16} />}
                   />
                 </div>
+                {!!projects.length && <p className="notice mt-4">
+                  {Math.round(100*approvedCount/projects.length)}% approved · {projects.filter(p=>p.changes_requested).length} awaiting changes · {projects.reduce((sum,p)=>sum+p.version-1,0)} revisions · {pendingApprovals.filter(p=>Date.parse(p.expires_at)-Date.now()<86400000).length} reviews due within 24 hours
+                </p>}
                 {!!pendingApprovals.length && (
                   <section className="card mt-4" aria-label="Pending approvals">
                     {localLink(portalBaseUrl) && (
@@ -1184,7 +1216,7 @@ function App() {
                             <p className="small">
                               {a.client_name || 'Unassigned client'}
                               {a.client_email ? ` (${a.client_email})` : ''} ·
-                              Sent {new Date(a.created_at).toLocaleString()}
+                              Due {new Date(a.expires_at).toLocaleString()}
                             </p>
                           </div>
                           <div className="flex gap-2 flex-wrap">
@@ -1192,6 +1224,14 @@ function App() {
                               label="Copy link"
                               text={portalLink(portalBaseUrl, a.token)}
                             />
+                            {a.client_email && <a className="secondary" href={'mailto:'+encodeURIComponent(a.client_email)+'?subject=Review%20reminder&body='+encodeURIComponent('Please review '+a.project_title+' by '+new Date(a.expires_at).toLocaleString()+' '+portalLink(portalBaseUrl,a.token))}>Draft reminder</a>}
+                            <button className="secondary" disabled={working} onClick={()=>{
+                              if(confirm('Disable this approval link?'))projectAction(async()=>{
+                                await request('/v1/portal/'+a.token+'/revoke',AbortSignal.timeout(10000),{})
+                                const res=await request('/v1/projects',AbortSignal.timeout(10000))
+                                setProjects(res.projects);setPendingApprovals(res.pending_approvals)
+                              })
+                            }}>Revoke link</button>
                             <button
                               className="primary"
                               onClick={() => {
@@ -1267,7 +1307,7 @@ function App() {
                               : 'approvals'}
                           </p>
                         )}
-                        <div>
+                        {!p.changes_requested && <div>
                           <div className="between small mb-1">
                             <span>Readiness score</span>
                             <b>{p.score}%</b>
@@ -1275,7 +1315,7 @@ function App() {
                           <div className="progress">
                             <div style={{ width: p.score + '%' }} />
                           </div>
-                        </div>
+                        </div>}
                         <p className="small">
                           Updated {new Date(p.updated_at).toLocaleString()}
                         </p>
@@ -1673,7 +1713,7 @@ function App() {
                   </div>
                   <p aria-live="polite">
                     Version {current.version} ·{' '}
-                    {current.ready
+                    {feedback ? 'Changes requested' : current.ready
                       ? current.approved
                         ? 'Approved'
                         : 'Ready for client review'
@@ -1727,6 +1767,7 @@ function App() {
                     quotes={view === 'questions' ? quotes : []}
                   />
                   <section className="card savepanel">
+                    {feedback && feedback.version===shown.version ? <p>Client revisions pending</p> : <>
                     <h3>
                       {view === 'history' ? 'v' + shown.version + ' · ' : ''}
                       {shown.ready ? <CheckCircle2 /> : <TriangleAlert />}
@@ -1758,7 +1799,8 @@ function App() {
                           ? 'External approval is recorded for this version.'
                           : 'Share this version and wait for explicit client approval.'
                         : shown.blockers.map((k) => labels[k]).join(' · ')}
-                    </p>
+                    </p></>}
+                    {shown.approvalComment && <p className="whitespace-pre-wrap">Client notes · {shown.approvalComment}</p>}
                   </section>
                 </div>
                 <section className="card result">
@@ -2030,7 +2072,7 @@ function App() {
                             />
                           )}
                         <div className="brief">
-                          {formatBrief(shown, project)
+                          {formatBrief(shown, project, feedback?.version===shown.version)
                             .split('\n\n')
                             .slice(1)
                             .map((part, i) => {
@@ -2045,6 +2087,7 @@ function App() {
                         </div>
                         {view === 'brief' && !current.approved && (
                           <div className="flex gap-3 flex-wrap items-center">
+                            {current.ready && !feedback && <label>New link expires in <select value={days} onChange={e=>setDays(Number(e.target.value))}>{[1,3,7,14,30].map(d=><option key={d} value={d}>{d} days</option>)}</select></label>}
                             <button
                               disabled={!current.ready || !!feedback || working}
                               className="primary"

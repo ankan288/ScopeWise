@@ -5,14 +5,15 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "api"))
-from app.main import mode, analyze
+from app.main import mode
+from app.provider import analyze_live
 from app.contracts import Analyze, Analysis
 
 async def run():
     if mode() != "live":
         raise SystemExit("Set APP_MODE=live and configure a key in api/.env first.")
     request = Analyze.model_validate_json((root / "fixtures/v1-analyze.json").read_text(encoding="utf8"))
-    result = await analyze(request)
+    result = await analyze_live(request)
     if not isinstance(result, Analysis):
         raise SystemExit("Live analysis failed. Check model access, connectivity, quota and key.")
     if not result.changes:

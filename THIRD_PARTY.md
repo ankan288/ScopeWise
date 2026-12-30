@@ -337,3 +337,7 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+## Message import and review
+
+DOCX extraction uses Python zipfile and defusedxml. Pillow checks image files before Tesseract OCR. Poppler pdftotext extracts embedded text. Python's email parser reads plain-text EML bodies. Browser speech recognition may contact the browser vendor. Audio files use the optional Google Gen AI client. Transactional mail uses smtplib over TLS. The Docker distribution includes the operating system packages and their license notices.

@@ -306,10 +306,17 @@ class ProjectSave(Model):
 
 
 class PortalCreate(Model):
+    days: int = Field(default=7, ge=1, le=30)
     version: int = Field(ge=1)
 
 
+class ReviewItem(Model):
+    verdict: Literal["Accept", "Revise", "Comment"]
+    note: str = Field(max_length=240)
+
+
 class PortalRespond(Model):
+    items: dict[Key, ReviewItem] = Field(default_factory=dict)
     action: Literal["approve", "request_changes"]
     client_name: str = Field(min_length=1, max_length=120, pattern=r"\S")
     comment: str = Field(default="", max_length=2000)

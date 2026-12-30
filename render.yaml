@@ -2,7 +2,7 @@ services:
   - type: web
     name: scopewise-api
     runtime: docker
-    healthCheckPath: /health
+    healthCheckPath: /ready
     disk:
       name: scopewise-data
       mountPath: /var/data
