@@ -1,6 +1,8 @@
 """SQLite persistence for projects and client approval portal tokens."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -78,6 +80,38 @@ def _connect() -> sqlite3.Connection:
             client_name TEXT,
             comment TEXT,
             responded_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id TEXT PRIMARY KEY,
+            full_name TEXT NOT NULL,
+            email TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS sessions (
+            token TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS password_resets (
+            token TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used INTEGER NOT NULL DEFAULT 0
         )
         """
     )
@@ -392,3 +426,152 @@ def respond_portal(
             ),
         )
     return get_portal(token)
+
+
+def _hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1)
+    return f"scrypt${salt.hex()}${digest.hex()}"
+
+
+def _verify_password(password: str, stored: str) -> bool:
+    try:
+        scheme, salt_hex, hash_hex = stored.split("$", 2)
+        if scheme != "scrypt":
+            return False
+        salt = bytes.fromhex(salt_hex)
+        expected = bytes.fromhex(hash_hex)
+    except ValueError:
+        return False
+    actual = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1)
+    return hmac.compare_digest(actual, expected)
+
+
+def _create_session(conn: sqlite3.Connection, user_id: str) -> str:
+    token = secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc)
+    expires = (now + timedelta(days=7)).isoformat()
+    conn.execute(
+        "INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+        (token, user_id, now.isoformat(), expires),
+    )
+    return token
+
+
+def register_user(full_name: str, email: str, password: str) -> dict:
+    clean_email = email.strip().lower()
+    clean_name = full_name.strip()
+    user_id = f"usr-{secrets.token_urlsafe(12)}"
+    pw_hash = _hash_password(password)
+    created_at = _now()
+    with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            "SELECT 1 FROM users WHERE email = ?", (clean_email,)
+        ).fetchone()
+        if existing:
+            raise Conflict("An account with this email already exists.")
+        conn.execute(
+            "INSERT INTO users (id, full_name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+            (user_id, clean_name, clean_email, pw_hash, created_at),
+        )
+        token = _create_session(conn, user_id)
+        conn.commit()
+    return {
+        "token": token,
+        "user": {"id": user_id, "full_name": clean_name, "email": clean_email},
+    }
+
+
+def login_user(email: str, password: str) -> dict | None:
+    clean_email = email.strip().lower()
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT id, full_name, email, password_hash FROM users WHERE email = ?",
+            (clean_email,),
+        ).fetchone()
+        if not row or not _verify_password(password, row["password_hash"]):
+            return None
+        token = _create_session(conn, row["id"])
+        conn.commit()
+    return {
+        "token": token,
+        "user": {
+            "id": row["id"],
+            "full_name": row["full_name"],
+            "email": row["email"],
+        },
+    }
+
+
+def get_session_user(token: str) -> dict | None:
+    if not token:
+        return None
+    with _connect() as conn:
+        row = conn.execute(
+            """
+            SELECT u.id, u.full_name, u.email, s.expires_at
+            FROM sessions s
+            JOIN users u ON u.id = s.user_id
+            WHERE s.token = ?
+            """,
+            (token,),
+        ).fetchone()
+        if not row:
+            return None
+        if datetime.fromisoformat(row["expires_at"]) <= datetime.now(timezone.utc):
+            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+            conn.commit()
+            return None
+    return {"id": row["id"], "full_name": row["full_name"], "email": row["email"]}
+
+
+def delete_session(token: str) -> None:
+    if not token:
+        return
+    with _connect() as conn:
+        conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+        conn.commit()
+
+
+def create_password_reset(email: str) -> str | None:
+    clean_email = email.strip().lower()
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT id FROM users WHERE email = ?", (clean_email,)
+        ).fetchone()
+        if not row:
+            return None
+        token = secrets.token_urlsafe(16)
+        now = datetime.now(timezone.utc)
+        expires = (now + timedelta(hours=1)).isoformat()
+        conn.execute(
+            "INSERT INTO password_resets (token, user_id, created_at, expires_at, used) VALUES (?, ?, ?, ?, 0)",
+            (token, row["id"], now.isoformat(), expires),
+        )
+        conn.commit()
+        return token
+
+
+def reset_password_with_token(token: str, new_password: str) -> bool:
+    pw_hash = _hash_password(new_password)
+    with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT user_id, expires_at, used FROM password_resets WHERE token = ?",
+            (token.strip(),),
+        ).fetchone()
+        if not row or row["used"]:
+            return False
+        if datetime.fromisoformat(row["expires_at"]) <= datetime.now(timezone.utc):
+            return False
+        conn.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (pw_hash, row["user_id"]),
+        )
+        conn.execute(
+            "UPDATE password_resets SET used = 1 WHERE token = ?", (token.strip(),)
+        )
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["user_id"],))
+        conn.commit()
+        return True

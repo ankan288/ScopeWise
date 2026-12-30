@@ -3,6 +3,7 @@
 from pathlib import Path
 import os, sys, subprocess, time, urllib.request, socket, tempfile
 from playwright.sync_api import sync_playwright, expect
+from browser_auth import register_owner
 
 root = Path(__file__).resolve().parents[1]
 images = Path(os.environ.get("SCREENSHOTS", root / "test-output"))
@@ -97,6 +98,7 @@ try:
 
         try:
             page.goto(base)
+            register_owner(page, check_login=True)
             say("Demo mode")
             snap("01-intake")
             click("Analyse request")

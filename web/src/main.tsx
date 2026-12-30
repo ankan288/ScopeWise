@@ -39,6 +39,7 @@ import {
   ExternalLink,
   ShieldAlert,
   Trash2,
+  LogOut,
 } from 'lucide-react'
 import {
   Dialog,
@@ -49,6 +50,8 @@ import {
   SourcePane,
   SourceLink,
 } from './components'
+import { LandingPage } from './LandingPage'
+import { LoginPage, RegisterPage, type AuthUser } from './AuthPages'
 import {
   blank,
   demo,
@@ -76,7 +79,7 @@ import {
   type PortalData,
 } from './domain'
 import { exportBriefPdf } from './pdf'
-import { ApiError, request } from './api'
+import { ApiError, clearAuthToken, getAuthToken, request } from './api'
 import '@fontsource-variable/dm-sans/index.css'
 import '@fontsource-variable/manrope/index.css'
 import './style.css'
@@ -115,10 +118,17 @@ function publicAppUrl() {
   }
   return window.location.href
 }
-const publicPage = publicAppUrl()
+const portalBaseUrl = publicAppUrl()
 const goTop = () => window.scrollTo(0, 0)
 
 function App() {
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null)
+  const [authChecking, setAuthChecking] = useState<boolean>(
+    () => !!getAuthToken(),
+  )
+  const [publicPage, setPublicPage] = useState<'landing' | 'login' | 'register'>(
+    'landing',
+  )
   const [mode, setMode] = useState<Mode>('loading')
   const [history, setHistory] = useState<Snapshot[]>([])
   const [stage, setStage] = useState<Stage | null>(null)
@@ -199,6 +209,24 @@ function App() {
       .finally(() => clearTimeout(t))
     return () => ctrl.abort()
   }, [])
+  useEffect(() => {
+    if (portalToken) {
+      setAuthChecking(false)
+      return
+    }
+    const ctrl = new AbortController()
+    request('/v1/auth/me', ctrl.signal)
+      .then((res) => {
+        if (!ctrl.signal.aborted && res?.user) setAuthUser(res.user)
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) clearAuthToken()
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setAuthChecking(false)
+      })
+    return () => ctrl.abort()
+  }, [portalToken])
   useEffect(() => {
     setPortalData(null)
     setPortalName('')
@@ -700,6 +728,23 @@ function App() {
     }
     setModal(null)
   }
+  function handleAuthSuccess(user: AuthUser) {
+    reset()
+    setAuthUser(user)
+    goTop()
+  }
+  async function logout() {
+    try {
+      await request('/v1/auth/logout', AbortSignal.timeout(5000), {})
+    } catch {
+      // Clear local session even if the server is unreachable.
+    }
+    clearAuthToken()
+    reset()
+    setAuthUser(null)
+    setPublicPage('landing')
+    goTop()
+  }
   const nav: [View, string, typeof FileText][] = [
     ['questions', 'Questions', MessagesSquare],
     ['brief', 'Brief', FileText],
@@ -711,6 +756,59 @@ function App() {
       Number(!!stage?.suggestions.some((c) => c.field === a.field)),
   )
   const shown = (view === 'history' ? history[previous] : current)!
+
+  if (!portalToken && authChecking) {
+    return (
+      <main className="containerx" style={{ paddingTop: 80, textAlign: 'center' }}>
+        <p className="sub">Loading ScopeWise…</p>
+      </main>
+    )
+  }
+
+  if (!portalToken && !authUser) {
+    if (publicPage === 'login') {
+      return (
+        <LoginPage
+          onSuccess={handleAuthSuccess}
+          onSwitch={() => {
+            setPublicPage('register')
+            goTop()
+          }}
+          onBackHome={() => {
+            setPublicPage('landing')
+            goTop()
+          }}
+        />
+      )
+    }
+    if (publicPage === 'register') {
+      return (
+        <RegisterPage
+          onSuccess={handleAuthSuccess}
+          onSwitch={() => {
+            setPublicPage('login')
+            goTop()
+          }}
+          onBackHome={() => {
+            setPublicPage('landing')
+            goTop()
+          }}
+        />
+      )
+    }
+    return (
+      <LandingPage
+        onGetStarted={() => {
+          setPublicPage('register')
+          goTop()
+        }}
+        onLogin={() => {
+          setPublicPage('login')
+          goTop()
+        }}
+      />
+    )
+  }
 
   return (
     <MotionConfig reducedMotion="user">
@@ -781,6 +879,22 @@ function App() {
                 <RotateCcw />
                 <span>Reset</span>
               </button>
+            )}
+            {authUser && !portalToken && (
+              <>
+                <span className="user-pill" title={authUser.email}>
+                  {authUser.full_name}
+                </span>
+                <button
+                  className="headbtn"
+                  onClick={logout}
+                  disabled={working}
+                  aria-label="Log out"
+                >
+                  <LogOut />
+                  <span>Log out</span>
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -1045,7 +1159,7 @@ function App() {
                 </div>
                 {!!pendingApprovals.length && (
                   <section className="card mt-4" aria-label="Pending approvals">
-                    {localLink(publicPage) && (
+                    {localLink(portalBaseUrl) && (
                       <p className="notice">
                         Local links work on this computer only. Use a hosted
                         workspace for remote review.
@@ -1070,7 +1184,7 @@ function App() {
                           <div className="flex gap-2 flex-wrap">
                             <CopyButton
                               label="Copy link"
-                              text={portalLink(publicPage, a.token)}
+                              text={portalLink(portalBaseUrl, a.token)}
                             />
                             <button
                               className="primary"
@@ -2044,7 +2158,7 @@ function App() {
                 This link allows review of Version {current?.version}, download
                 the PDF, and approve or request changes directly.
               </p>
-              {localLink(publicPage) && (
+              {localLink(portalBaseUrl) && (
                 <p className="notice">
                   This link only works on this computer. For remote review, use
                   a hosted frontend connected to the same API and database.
@@ -2054,13 +2168,13 @@ function App() {
                 aria-label="Approval link"
                 type="text"
                 readOnly
-                value={portalLink(publicPage, portalToken)}
+                value={portalLink(portalBaseUrl, portalToken)}
                 onFocus={(e) => e.target.select()}
               />
               <div className="actions mt-4">
                 <CopyButton
                   label="Copy portal link"
-                  text={portalLink(publicPage, portalToken)}
+                  text={portalLink(portalBaseUrl, portalToken)}
                 />
                 <button className="primary" onClick={() => setModal(null)}>
                   <ExternalLink />

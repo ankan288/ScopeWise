@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import os, sys, subprocess, time, urllib.request, socket, tempfile
 from playwright.sync_api import sync_playwright, expect
+from browser_auth import register_owner
 
 root = Path(__file__).resolve().parents[1]
 images = Path(os.environ.get("SCREENSHOTS", root / "test-output"))
@@ -98,6 +99,7 @@ try:
 
         try:
             page.goto(base)
+            register_owner(page)
             say("Demo mode")
             for bad in ["   ", "w" * 4001]:
                 page.locator("#message").fill(bad)
