@@ -1,5 +1,14 @@
 import { useState, useRef, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MotionConfig } from 'motion/react'
+import {
+  CORBEL_STYLE,
+  KpiTile,
+  PaletteBar,
+  ReadinessGauge,
+  type CorbelPalette,
+  type CorbelTheme,
+} from '@/components/ui/corbel-primitives'
 import {
   Check,
   CircleHelp,
@@ -121,6 +130,8 @@ function App() {
   const [skip, setSkip] = useState<Key[]>([])
   const [waitUntil, setWait] = useState(0)
   const [liveUnavailable, setLiveUnavailable] = useState(false)
+  const [palette, setPalette] = useState<CorbelPalette>('pastel')
+  const [theme, setTheme] = useState<CorbelTheme>('light')
   const [projectId, setProjectId] = useState(
     () => 'proj-' + (crypto.randomUUID?.() || Date.now()),
   )
@@ -701,8 +712,19 @@ function App() {
   const shown = (view === 'history' ? history[previous] : current)!
 
   return (
-    <>
-      <header>
+    <MotionConfig reducedMotion="user">
+      <div
+        data-theme={theme}
+        data-palette={palette}
+        className="cb relative isolate min-h-screen"
+      >
+        <style>{CORBEL_STYLE}</style>
+        <div className="cb-mesh" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </div>
+        <header>
         <div className="containerx between">
           <div className="logo">
             <img src="/mark.svg" alt="" />
@@ -734,6 +756,12 @@ function App() {
                 <span>Projects</span>
               </button>
             )}
+            <PaletteBar
+              palette={palette}
+              theme={theme}
+              onPalette={setPalette}
+              onTheme={setTheme}
+            />
             <button
               className="headbtn"
               onClick={() => setModal('help')}
@@ -965,22 +993,32 @@ function App() {
                   </div>
                 </div>
                 <div className="kpi-grid">
-                  <div className="card kpi-card">
-                    <span className="small">Projects</span>
-                    <b>{projects.length}</b>
-                  </div>
-                  <div className="card kpi-card">
-                    <span className="small">Clients</span>
-                    <b>{uniqueClients.length}</b>
-                  </div>
-                  <div className="card kpi-card">
-                    <span className="small">Pending approvals</span>
-                    <b>{pendingApprovals.length}</b>
-                  </div>
-                  <div className="card kpi-card">
-                    <span className="small">Approved</span>
-                    <b>{approvedCount}</b>
-                  </div>
+                  <KpiTile
+                    tone="sky"
+                    label="Projects"
+                    value={projects.length}
+                    sub="Saved briefs"
+                    icon={<FolderKanban size={16} />}
+                  />
+                  <KpiTile
+                    tone="mint"
+                    label="Clients"
+                    value={uniqueClients.length}
+                    sub="Active accounts"
+                  />
+                  <KpiTile
+                    tone="lemon"
+                    label="Pending approvals"
+                    value={pendingApprovals.length}
+                    sub="Awaiting sign-off"
+                  />
+                  <KpiTile
+                    tone="coral"
+                    label="Approved"
+                    value={approvedCount}
+                    sub="Signed-off briefs"
+                    icon={<ShieldCheck size={16} />}
+                  />
                 </div>
                 {!!pendingApprovals.length && (
                   <section className="card mt-4" aria-label="Pending approvals">
@@ -1581,6 +1619,9 @@ function App() {
                             ? 'decision'
                             : 'decisions')}
                     </h3>
+                    <ReadinessGauge
+                      score={readinessScore(shown.decisions).score}
+                    />
                     <div className="between small mt-2 mb-1">
                       <span>Readiness score</span>
                       <b>{readinessScore(shown.decisions).score}%</b>
@@ -2094,7 +2135,8 @@ function App() {
           )}
         </Dialog>
       )}
-    </>
+      </div>
+    </MotionConfig>
   )
 }
 createRoot(document.getElementById('root')!).render(<App />)
