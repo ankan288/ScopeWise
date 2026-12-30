@@ -55,6 +55,23 @@ try:
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
 
+        recording = os.getenv("RECORD_DEMO") == "1"
+
+        def caption(message):
+            if not recording:
+                return
+            page.evaluate("""message => {
+                let tag = document.getElementById('demo-caption')
+                if (!tag) {
+                    tag = document.createElement('div')
+                    tag.id = 'demo-caption'
+                    tag.style.cssText = 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:99999;white-space:nowrap;background:#0f2142;color:white;padding:10px 22px;border-radius:10px;font:600 19px system-ui;pointer-events:none'
+                    document.body.appendChild(tag)
+                }
+                tag.textContent = 'ScopeWise  /  Fixture demo     •     ' + message
+            }""", message)
+            page.wait_for_timeout(2300)
+
         def snap(name):
             page.evaluate("document.fonts.ready")
             page.screenshot(
@@ -69,6 +86,8 @@ try:
 
         def click(label):
             btn(label).click()
+            if recording:
+                page.wait_for_timeout(330)
 
         def say(text):
             expect(page.get_by_text(text, exact=True).last).to_be_visible()
@@ -82,6 +101,7 @@ try:
             if v == 1:
                 expect(page.locator("mark").first).to_be_visible()
                 snap("02-review")
+                caption("Check each suggestion against the client’s words")
             for action in actions:
                 click(action)
             page.get_by_role("checkbox").check()
@@ -99,13 +119,28 @@ try:
         try:
             page.goto(base)
             register_owner(page, check_login=True)
+            if recording:
+                session = page.context.storage_state()
+                page.close()
+                page = browser.new_page(
+                    storage_state=session,
+                    viewport={"width": 1440, "height": 940},
+                    record_video_size={"width": 1440, "height": 940},
+                    record_video_dir=str(images / "video"),
+                    permissions=["clipboard-read", "clipboard-write"],
+                )
+                page.goto(base)
             say("Demo mode")
+            caption("Turn a client message into an agreed brief")
             snap("01-intake")
-            click("Analyse request")
-            say("Enter a message or load the bakery example.")
+            if not recording:
+                click("Analyse request")
+                say("Enter a message or load the bakery example.")
             click("Load bakery example")
+            caption("Start with a bakery website request")
             review(1, ["Confirm", "Keep open", "Keep open", "Keep open"], 5)
             snap("03-questions")
+            caption("Resolve five open decisions with the client")
             page.get_by_label("Include Design reference").uncheck()
             click("Copy questions")
             copied = page.evaluate("navigator.clipboard.readText()")
@@ -113,7 +148,9 @@ try:
             click("Brief")
             expect(btn("Record approval")).to_be_disabled()
             review(2, ["Confirm"] * 3, 2)
+            caption("Two decisions remain after the first reply")
             review(3, ["Confirm"] * 4, 0)
+            caption("Version 3 is ready to share")
             click("Copy brief")
             assert "₹25,000" in page.evaluate("navigator.clipboard.readText()")
             click("Record approval")
@@ -122,6 +159,7 @@ try:
                 page.get_by_role("heading", name="Version 3 · Approved", exact=True)
             ).to_be_visible()
             snap("04-approved")
+            caption("Record the client’s external approval")
             # Exercise both ways of flagging the deposit request.
             click("Add reply")
             click("Load next reply")
@@ -134,6 +172,15 @@ try:
             say("Version 3 · Approved")
             review(4, ["Mark disputed"], 1)
             snap("05-dispute")
+            if recording:
+                caption("A new deposit request conflicts with the approved scope")
+                click("Brief")
+                expect(btn("Record approval")).to_be_disabled()
+                caption("Resolve the change before approving the next version")
+                video = page.video
+                page.close()
+                video.save_as(str(images / "ScopeWise.webm"))
+                sys.exit(0)
             click("Brief")
             expect(btn("Record approval")).to_be_disabled()
             review(5, ["Confirm"], 0)

@@ -321,7 +321,7 @@ def delete_project(project_id: str, owner: str) -> bool:
         if not conn.execute("SELECT 1 FROM projects WHERE id=? AND owner_id=?", (project_id, owner)).fetchone():
             return False
         conn.execute("DELETE FROM portals WHERE project_id = ?", (project_id,))
-        cur = conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+        cur = conn.execute("DELETE FROM projects WHERE id = ? AND owner_id = ?", (project_id, owner))
         conn.commit()
         return cur.rowcount > 0
 
@@ -497,7 +497,7 @@ def _create_session(conn: sqlite3.Connection, user_id: str) -> str:
     expires = (now + timedelta(days=7)).isoformat()
     conn.execute(
         "INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-        (token, user_id, now.isoformat(), expires),
+        (security.session_key(token), user_id, now.isoformat(), expires),
     )
     return token
 
@@ -554,6 +554,7 @@ def login_user(email: str, password: str) -> dict | None:
 def get_session_user(token: str) -> dict | None:
     if not token:
         return None
+    token = security.session_key(token)
     with _connect() as conn:
         row = conn.execute(
             """
@@ -597,6 +598,7 @@ def update_user_role(email: str, role: str) -> dict | None:
 def delete_session(token: str) -> None:
     if not token:
         return
+    token = security.session_key(token)
     with _connect() as conn:
         conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
         conn.commit()

@@ -221,7 +221,7 @@ def auth_logout(request: Request):
 
 @app.post("/v1/auth/forgot-password")
 def auth_forgot_password(data: ForgotPasswordRequest, tasks: BackgroundTasks):
-    if not mail.configured() and security.require_auth():
+    if not mail.configured():
         return error(503, "mail_unavailable", "Email recovery is unavailable. Contact your workspace operator.")
     code = storage.create_password_reset(data.email)
     if code:

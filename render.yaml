@@ -8,8 +8,8 @@ services:
       mountPath: /var/data
       sizeGB: 1
     envVars:
-      - key: REQUIRE_AUTH
-        value: "true"
+      - key: SESSION_SECRET
+        generateValue: true
       - key: COOKIE_SECURE
         value: "true"
       - key: APP_MODE

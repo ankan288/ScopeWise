@@ -140,6 +140,9 @@ def test_rbac_enforcement_and_require_auth(monkeypatch):
 
 
 def test_sql_injection_payloads_are_parameterized():
+    assert client.post("/v1/auth/register", json={
+        "full_name": "Fixture User", "email": "fixture@example.com", "password": "FixturePass123"
+    }).status_code == 201
     client.post(
         "/v1/projects",
         json={"id": "safe-proj", "title": "Safe Project", "history": [_snap3()]},
@@ -195,3 +198,28 @@ def test_separate_workspaces_and_live_role_changes(monkeypatch):
     assert a.post('/v1/auth/role',json=dict(email='beta@example.com',role='viewer')).is_success
     assert b.get('/v1/auth/me').json()['user']['role']=='viewer'
     assert b.post('/v1/projects',json=dict(project,id='second')).status_code==403
+
+
+def test_private_project_and_session_rotation(monkeypatch):
+    # Even a stale demo configuration cannot open the workspace.
+    monkeypatch.setenv("REQUIRE_AUTH", "false")
+    guest, owner, other = (TestClient(main.app) for _ in range(3))
+    for c, name in [(owner, "First"), (other, "Second")]:
+        assert c.post("/v1/auth/register", json=dict(full_name=name,
+                      email=name+"@example.com", password="FixturePass123")).is_success
+    path = "/v1/projects/private"
+    project = dict(id="private", title="Private", client_email="secret@example.org",
+                   history=[_snap3()])
+    assert owner.post("/v1/projects", json=project).is_success
+    link = owner.post(path+"/portal", json={"version":3}).json()["token"]
+    for result in (guest.get("/v1/projects"), guest.get(path), guest.delete(path),
+                   guest.post("/v1/projects", json=project),
+                   guest.post(path+"/portal", json={"version":3})):
+        assert result.status_code == 401
+    assert "secret@example.org" not in other.get("/v1/projects").text
+    assert other.get(path).status_code == 404
+    assert other.post("/v1/portal/"+link+"/revoke").status_code == 404
+    assert other.delete(path).status_code == 403
+    assert owner.get(path).json()["client_email"] == project["client_email"]
+    monkeypatch.setenv("SESSION_SECRET", "rotated-test-secret")
+    assert owner.get(path).status_code == 401

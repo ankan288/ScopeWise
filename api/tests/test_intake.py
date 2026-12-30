@@ -15,7 +15,9 @@ def test_import(tmp_path, monkeypatch):
 
     monkeypatch.setenv("REQUIRE_AUTH", "true")
     assert send("test.txt", b"Hello").status_code == 401
-    monkeypatch.setenv("REQUIRE_AUTH", "false")
+    assert client.post("/v1/auth/register", json={
+        "full_name": "Fixture User", "email": "fixture@example.com", "password": "FixturePass123"
+    }).status_code == 201
     assert send("chat.txt", "বাংলা".encode()).json()["text"] == "বাংলা"
     assert send("email.eml", b"Subject: Test\n\nRevised scope").json()["text"] == "Revised scope"
     stream = BytesIO()
