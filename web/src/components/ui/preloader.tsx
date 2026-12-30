@@ -109,7 +109,7 @@ export default function Preloader({ onComplete }: PreloaderProps) {
           variants={curve}
           initial="initial"
           animate={isExiting ? 'exit' : 'initial'}
-          fill="#070b13"
+          fill="#fff"
         />
       </svg>
     </motion.div>
