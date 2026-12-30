@@ -34,7 +34,7 @@ def test_register_login_me_and_logout():
             "SELECT password_hash FROM users WHERE email = ?", ("asha@example.com",)
         ).fetchone()
         assert row is not None
-        assert row[0].startswith("scrypt$")
+        assert row[0].startswith("$argon2id$")
         assert "Password123" not in row[0]
 
     # /v1/auth/me works with bearer token.

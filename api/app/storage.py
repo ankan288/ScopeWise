@@ -10,6 +10,7 @@ import secrets
 import sqlite3
 
 from .contracts import ROOT, Snapshot
+from . import security
 
 
 class Conflict(Exception):
@@ -90,10 +91,14 @@ def _connect() -> sqlite3.Connection:
             full_name TEXT NOT NULL,
             email TEXT NOT NULL UNIQUE,
             password_hash TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'editor',
             created_at TEXT NOT NULL
         )
         """
     )
+    ucols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+    if "role" not in ucols:
+        conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'editor'")
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS sessions (
@@ -429,12 +434,12 @@ def respond_portal(
 
 
 def _hash_password(password: str) -> str:
-    salt = secrets.token_bytes(16)
-    digest = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1)
-    return f"scrypt${salt.hex()}${digest.hex()}"
+    return security.hash_password(password)
 
 
 def _verify_password(password: str, stored: str) -> bool:
+    if stored.startswith("$argon2"):
+        return security.verify_password(password, stored)
     try:
         scheme, salt_hex, hash_hex = stored.split("$", 2)
         if scheme != "scrypt":
@@ -471,15 +476,17 @@ def register_user(full_name: str, email: str, password: str) -> dict:
         ).fetchone()
         if existing:
             raise Conflict("An account with this email already exists.")
+        count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        role = "owner" if count == 0 else "editor"
         conn.execute(
-            "INSERT INTO users (id, full_name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
-            (user_id, clean_name, clean_email, pw_hash, created_at),
+            "INSERT INTO users (id, full_name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (user_id, clean_name, clean_email, pw_hash, role, created_at),
         )
         token = _create_session(conn, user_id)
         conn.commit()
     return {
         "token": token,
-        "user": {"id": user_id, "full_name": clean_name, "email": clean_email},
+        "user": {"id": user_id, "full_name": clean_name, "email": clean_email, "role": role},
     }
 
 
@@ -487,7 +494,7 @@ def login_user(email: str, password: str) -> dict | None:
     clean_email = email.strip().lower()
     with _connect() as conn:
         row = conn.execute(
-            "SELECT id, full_name, email, password_hash FROM users WHERE email = ?",
+            "SELECT id, full_name, email, password_hash, role FROM users WHERE email = ?",
             (clean_email,),
         ).fetchone()
         if not row or not _verify_password(password, row["password_hash"]):
@@ -500,6 +507,7 @@ def login_user(email: str, password: str) -> dict | None:
             "id": row["id"],
             "full_name": row["full_name"],
             "email": row["email"],
+            "role": row["role"],
         },
     }
 
@@ -510,7 +518,7 @@ def get_session_user(token: str) -> dict | None:
     with _connect() as conn:
         row = conn.execute(
             """
-            SELECT u.id, u.full_name, u.email, s.expires_at
+            SELECT u.id, u.full_name, u.email, u.role, s.expires_at
             FROM sessions s
             JOIN users u ON u.id = s.user_id
             WHERE s.token = ?
@@ -523,7 +531,28 @@ def get_session_user(token: str) -> dict | None:
             conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
             conn.commit()
             return None
-    return {"id": row["id"], "full_name": row["full_name"], "email": row["email"]}
+    return {
+        "id": row["id"],
+        "full_name": row["full_name"],
+        "email": row["email"],
+        "role": row["role"],
+    }
+
+
+def update_user_role(email: str, role: str) -> dict | None:
+    clean_email = email.strip().lower()
+    with _connect() as conn:
+        cur = conn.execute(
+            "UPDATE users SET role = ? WHERE email = ?", (role, clean_email)
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return None
+        row = conn.execute(
+            "SELECT id, full_name, email, role FROM users WHERE email = ?",
+            (clean_email,),
+        ).fetchone()
+    return dict(row) if row else None
 
 
 def delete_session(token: str) -> None:

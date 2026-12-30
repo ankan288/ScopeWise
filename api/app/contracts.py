@@ -344,8 +344,14 @@ class UserPublic(Model):
     id: str
     full_name: str
     email: str
+    role: Literal["owner", "editor", "viewer"] = "editor"
 
 
 class AuthResponse(Model):
     token: str
     user: UserPublic
+
+
+class RoleUpdate(Model):
+    email: EmailStr
+    role: Literal["owner", "editor", "viewer"]

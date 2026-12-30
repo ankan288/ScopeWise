@@ -2,7 +2,7 @@ import asyncio
 import os
 import time
 import sqlite3
-from collections import deque
+from collections import defaultdict, deque
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -23,18 +23,20 @@ from .contracts import (
     Readiness,
     RegisterRequest,
     ResetPasswordRequest,
+    RoleUpdate,
     ScopeCreepRequest,
     ScopeCreepResponse,
     readiness,
     readiness_score,
 )
 from .provider import ProviderError, fixture, analyze_live, detect_scope_creep
-from . import storage
+from . import security, storage
 
 load_dotenv(ROOT / "api/.env")
 app = FastAPI(title="ScopeWise", version="0.1.0")
 BODY_LIMIT = 128 * 1024
 recent = deque()
+rate_buckets: dict[str, deque[float]] = defaultdict(deque)
 
 
 def mode():
@@ -68,6 +70,36 @@ async def protect(request: Request, call_next):
             chunks.append(chunk)
         # Reconstruct the bounded body for FastAPI after the streaming limit.
         request._body = b"".join(chunks)
+        if request.url.path.startswith("/v1/auth/"):
+            ip = request.client.host if request.client else "unknown"
+            bucket = rate_buckets[f"auth:{ip}"]
+            now = time.monotonic()
+            while bucket and bucket[0] < now - 60:
+                bucket.popleft()
+            if len(bucket) >= 10:
+                return error(
+                    429,
+                    "rate_limited",
+                    "Too many authentication attempts. Wait a minute.",
+                    True,
+                    {"Retry-After": "60"},
+                )
+            bucket.append(now)
+        if request.url.path.startswith("/v1/portal/") and request.url.path.endswith("/respond"):
+            ip = request.client.host if request.client else "unknown"
+            bucket = rate_buckets[f"portal:{ip}"]
+            now = time.monotonic()
+            while bucket and bucket[0] < now - 60:
+                bucket.popleft()
+            if len(bucket) >= 20:
+                return error(
+                    429,
+                    "rate_limited",
+                    "Too many portal submissions. Wait a minute.",
+                    True,
+                    {"Retry-After": "60"},
+                )
+            bucket.append(now)
         if request.url.path in {"/v1/analyze", "/v1/scope-creep"} and mode() == "live":
             now = time.monotonic()
             while recent and recent[0] < now - 60:
@@ -149,36 +181,43 @@ def _extract_token(request: Request) -> str | None:
     return request.cookies.get(SESSION_COOKIE)
 
 
-def _auth_json_response(auth_data: dict, status_code: int = 200) -> JSONResponse:
+def _auth_json_response(
+    auth_data: dict, request: Request, status_code: int = 200
+) -> JSONResponse:
     res = JSONResponse(auth_data, status_code=status_code)
-    res.set_cookie(
-        key=SESSION_COOKIE,
-        value=auth_data["token"],
-        httponly=True,
-        samesite="lax",
-        max_age=7 * 24 * 3600,
-        path="/",
+    signed = security.sign_session(
+        auth_data["user"]["id"], auth_data["user"]["email"], auth_data["user"]["role"]
     )
+    res.set_cookie(value=signed, **security.cookie_options(request))
     return res
 
 
 @app.post("/v1/auth/register", response_model=AuthResponse)
-def auth_register(data: RegisterRequest):
+def auth_register(data: RegisterRequest, request: Request):
     auth_data = storage.register_user(data.full_name, data.email, data.password)
-    return _auth_json_response(auth_data, status_code=201)
+    return _auth_json_response(auth_data, request, status_code=201)
 
 
 @app.post("/v1/auth/login", response_model=AuthResponse)
-def auth_login(data: LoginRequest):
+def auth_login(data: LoginRequest, request: Request):
     auth_data = storage.login_user(data.email, data.password)
     if not auth_data:
         return error(401, "invalid_credentials", "Invalid email or password.")
-    return _auth_json_response(auth_data)
+    return _auth_json_response(auth_data, request)
 
 
 @app.get("/v1/auth/me")
 def auth_me(request: Request):
     token = _extract_token(request)
+    session = security.verify_session(token)
+    if session:
+        return {
+            "user": {
+                "id": session["uid"],
+                "email": session["email"],
+                "role": session["role"],
+            }
+        }
     user = storage.get_session_user(token or "")
     if not user:
         return error(401, "unauthorized", "Please log in to continue.")
@@ -229,23 +268,43 @@ def health():
     }
 
 
+@app.post("/v1/auth/role")
+def auth_role(data: RoleUpdate, request: Request):
+    denied = security.check_rbac(request, "admin")
+    if denied:
+        return error(*denied)
+    updated = storage.update_user_role(data.email, data.role)
+    if not updated:
+        return error(404, "not_found", "User not found.")
+    return {"user": updated}
+
+
 @app.post("/v1/check", response_model=Readiness)
 def check(data: Check):
     return readiness(data)
 
 
 @app.post("/v1/scope-creep", response_model=ScopeCreepResponse)
-async def scope_creep(data: ScopeCreepRequest):
+async def scope_creep(data: ScopeCreepRequest, request: Request):
+    denied = security.check_rbac(request, "analyze")
+    if denied:
+        return error(*denied)
     return await detect_scope_creep(data, live=(mode() == "live"))
 
 
 @app.get("/v1/projects")
-def projects_list():
+def projects_list(request: Request):
+    denied = security.check_rbac(request, "read")
+    if denied:
+        return error(*denied)
     return storage.list_projects()
 
 
 @app.post("/v1/projects")
-def projects_save(data: ProjectSave):
+def projects_save(data: ProjectSave, request: Request):
+    denied = security.check_rbac(request, "write")
+    if denied:
+        return error(*denied)
     latest = data.history[-1]
     score_info = readiness_score(latest.decisions)
     return storage.save_project(
@@ -261,7 +320,10 @@ def projects_save(data: ProjectSave):
 
 
 @app.get("/v1/projects/{project_id}")
-def projects_get(project_id: str):
+def projects_get(project_id: str, request: Request):
+    denied = security.check_rbac(request, "read")
+    if denied:
+        return error(*denied)
     proj = storage.get_project(project_id)
     if not proj:
         return error(404, "not_found", "Project not found.")
@@ -269,14 +331,20 @@ def projects_get(project_id: str):
 
 
 @app.delete("/v1/projects/{project_id}")
-def projects_delete(project_id: str):
+def projects_delete(project_id: str, request: Request):
+    denied = security.check_rbac(request, "delete")
+    if denied:
+        return error(*denied)
     if not storage.delete_project(project_id):
         return error(404, "not_found", "Project not found.")
     return {"deleted": True}
 
 
 @app.post("/v1/projects/{project_id}/portal")
-def portal_create(project_id: str, data: PortalCreate):
+def portal_create(project_id: str, data: PortalCreate, request: Request):
+    denied = security.check_rbac(request, "portal")
+    if denied:
+        return error(*denied)
     portal = storage.create_portal(project_id, data.version)
     if not portal:
         return error(404, "not_found", "Project or version not found.")
@@ -300,7 +368,10 @@ def portal_respond(token: str, data: PortalRespond):
 
 
 @app.post("/v1/analyze", response_model=Analysis)
-async def analyze(data: Analyze):
+async def analyze(data: Analyze, request: Request):
+    denied = security.check_rbac(request, "analyze")
+    if denied:
+        return error(*denied)
     try:
         if mode() == "manual":
             raise ProviderError(
