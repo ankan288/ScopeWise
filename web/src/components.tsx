@@ -382,10 +382,10 @@ export function Editor({
       ? 'disputed'
       : change?.value
         ? 'confirmed'
-        : row.status,
+        : change?.status === 'unclear' ? 'unclear' : row.status,
   )
   const [val, setVal] = useState(change?.value || row.value || '')
-  const [question, setQuestion] = useState(row.question),
+  const [question, setQuestion] = useState(change?.question || row.question),
     [priority, setPriority] = useState(row.priority)
   const old =
     change?.status === 'disputed'
