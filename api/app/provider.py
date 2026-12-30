@@ -4,6 +4,10 @@ import asyncio
 import json
 import os
 import re
+import time
+import random
+
+from . import ai_runtime as runtime
 
 import httpx
 import httpx2
@@ -29,10 +33,12 @@ from .contracts import (
 
 class ProviderError(Exception):
     def __init__(
-        self, message="Analysis unavailable. Review the source manually.", retry=False
+        self, message="Analysis unavailable. Review the source manually.", retry=False, *, status=None, delay=None
     ):
         self.message = message
         self.retry = retry
+        self.status = status
+        self.delay = delay
         super().__init__(message)
 
 
@@ -152,9 +158,10 @@ async def grok(stage, data):
                 json=body,
             )
         if resp.status_code == 429 or 500 <= resp.status_code < 600:
-            raise ProviderError(retry=True)
+            raise ProviderError(retry=True, status=resp.status_code,
+                                delay=runtime.retry_delay(resp.headers))
         if resp.status_code >= 400:
-            raise ProviderError()
+            raise ProviderError(status=resp.status_code)
         text = resp.json()["choices"][0]["message"]["content"]
         if not text:
             raise ProviderError()
@@ -194,7 +201,42 @@ async def gemini(stage, data):
             return result.text
     except errors.APIError as exc:
         retry = exc.code == 429 or 500 <= exc.code < 600
-        raise ProviderError(retry=retry) from None
+        headers = getattr(getattr(exc, "response", None), "headers", None)
+        raise ProviderError(retry=retry, status=exc.code,
+                            delay=runtime.retry_delay(headers, getattr(exc, "details", None))) from None
+
+
+def backup_name():
+    key = os.getenv("GROQ_API_KEY") or os.getenv("GROK_API_KEY") or os.getenv("XAI_API_KEY")
+    return "groq" if not key or os.getenv("GROQ_API_KEY") or key.startswith("gsk_") else "xai"
+
+
+async def attempt(name, call, stage, payload, limit):
+    wait = runtime.remaining(name)
+    if wait:
+        runtime.log.info("ai provider=%s stage=%s status=cooldown wait=%.2f", name, stage, wait)
+        raise ProviderError(retry=True, status=429, delay=wait)
+    start = time.monotonic()
+    status = "cancelled"
+    try:
+        value = await asyncio.wait_for(call(stage, payload), timeout=limit)
+        status = "200"
+        return value
+    except ProviderError as exc:
+        status = exc.status or ("transport" if exc.retry else "unavailable")
+        if exc.status == 429 or (exc.retry and exc.delay):
+            runtime.throttle(name, exc.delay)
+        raise
+    except (TimeoutError, httpx.TransportError, httpx2.TransportError) as exc:
+        status = "timeout" if isinstance(exc, TimeoutError) else "transport"
+        raise ProviderError(retry=True) from None
+    except Exception:
+        status = "invalid"
+        raise ProviderError() from None
+    finally:
+        runtime.log.info("ai provider=%s stage=%s status=%s ms=%d cooldown=%.2f",
+                         name, stage, status, (time.monotonic()-start)*1000,
+                         runtime.remaining(name))
 
 
 def unique(rows):
@@ -209,37 +251,45 @@ SOLO_SECONDS = 9
 
 
 async def analyze_live(req: Analyze, send=None, fallback=None):
-    call = send or gemini
+    primary = call = send or gemini
     backup = fallback or (grok if (send is None and grok_config()) else None)
     using_backup = False
     budget = 1
+    switched = False
+    primary_retryable = False
 
     async def run(stage, payload):
-        nonlocal budget, call, using_backup
+        nonlocal budget, call, using_backup, switched, primary_retryable
         while True:
+            name = backup_name() if using_backup else "gemini"
+            limit = (BACKUP_SECONDS if using_backup else PRIMARY_SECONDS) if backup else SOLO_SECONDS
             try:
-                limit = SOLO_SECONDS
-                if backup:
-                    limit = BACKUP_SECONDS if using_backup else PRIMARY_SECONDS
-                return await asyncio.wait_for(call(stage, payload), timeout=limit)
-            except (
-                TimeoutError,
-                asyncio.TimeoutError,
-                httpx.TransportError,
-                httpx2.TransportError,
-                ProviderError,
-            ) as exc:
-                if backup and not using_backup:
+                return await attempt(name, call, stage, payload, limit)
+            except ProviderError as exc:
+                if backup and not switched:
+                    switched = True
+                    primary_retryable = exc.retry
                     call = backup
                     using_backup = True
-                    budget = 1
                     continue
-                if isinstance(exc, ProviderError) and not exc.retry:
+                wait = runtime.remaining(name)
+                # If both providers were throttled, retry the first to recover.
+                if using_backup and primary_retryable and (not exc.retry or
+                        runtime.remaining("gemini") < wait):
+                    name, call, using_backup = "gemini", primary, False
+                    wait = runtime.remaining(name)
+                elif not exc.retry:
                     raise
-                if not budget:
-                    raise ProviderError(retry=True) from None
+                # A second pass and the HTTP response still need time. Long
+                # cooldowns belong to the caller, not a sleeping web worker.
+                if not budget or wait > 5:
+                    if wait:
+                        raise ProviderError(retry=True, status=429, delay=wait) from None
+                    raise
                 budget -= 1
-                await asyncio.sleep(1.5 if send is None else 0.05)
+                pause = max(wait, 0.5 if send is None else 0.01) + random.uniform(0.01, 0.15)
+                runtime.log.info("ai provider=%s stage=%s retry_in=%.2f", name, stage, pause)
+                await asyncio.sleep(pause)
 
     source = {m.id: mask(m.text) for m in req.messages}
     latest = req.messages[-1].id
@@ -473,9 +523,9 @@ async def detect_scope_creep(req: ScopeCreepRequest, live: bool) -> ScopeCreepRe
     }
     if live:
         # Keep both attempts within the UI's 16-second scope-check timeout.
-        for generate in (gemini, grok):
+        for name, generate in (("gemini", gemini), (backup_name(), grok)):
             try:
-                response = await asyncio.wait_for(generate("scope", payload), timeout=7)
+                response = await attempt(name, generate, "scope", payload, 7)
                 parsed = json.loads(response)
                 if not isinstance(parsed.get("alerts"), list):
                     continue
