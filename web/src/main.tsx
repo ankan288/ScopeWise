@@ -1196,15 +1196,38 @@ function App() {
                         <p className="small mt-1">
                           Quote: “{a.evidence.quote}”
                         </p>
-                        <button
-                          className="plain mt-1"
-                          onClick={() => {
-                            setActive(a.field)
-                            setEditor(a.field)
-                          }}
-                        >
-                          Review {labels[a.field]}
-                        </button>
+                        <div className="flex gap-3 flex-wrap mt-1">
+                          <button
+                            className="plain"
+                            onClick={() => {
+                              setActive(a.field)
+                              setEditor(a.field)
+                            }}
+                          >
+                            Review {labels[a.field]}
+                          </button>
+                          <button
+                            className="plain"
+                            onClick={() => {
+                              const row = rows.find((r) => r.field === a.field)
+                              if (!row) return
+                              const evidence = merged(row.evidence, [a.evidence])
+                              if (evidence.length >= 2 && evidence.length <= 4) {
+                                decide({
+                                  ...row,
+                                  status: 'disputed',
+                                  value: null,
+                                  evidence,
+                                })
+                              } else {
+                                setActive(a.field)
+                                setEditor(a.field)
+                              }
+                            }}
+                          >
+                            Flag dispute
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>

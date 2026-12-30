@@ -246,7 +246,8 @@ class Snapshot(Check):
         if self.ready != expected.ready or self.blockers != expected.blockers:
             raise ValueError("inconsistent readiness")
         if self.approved is not None:
-            if not self.ready or datetime.fromisoformat(self.approved).tzinfo is None:
+            iso = self.approved[:-1] + "+00:00" if self.approved.endswith("Z") else self.approved
+            if not self.ready or datetime.fromisoformat(iso).tzinfo is None:
                 raise ValueError("invalid approval")
         elif self.approvedBy or self.approvalComment:
             raise ValueError("missing approval")

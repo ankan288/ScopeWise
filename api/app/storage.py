@@ -27,8 +27,8 @@ def _close_old_links(conn, project_id, version, approved):
 
 
 def db_path() -> Path:
-    custom = os.getenv("BRIEFREADY_DB_PATH")
-    return Path(custom) if custom else ROOT / "api/briefready.db"
+    custom = os.getenv("SCOPEWISE_DB_PATH") or os.getenv("BRIEFREADY_DB_PATH")
+    return Path(custom) if custom else ROOT / "api/scopewise.db"
 
 
 def _connect() -> sqlite3.Connection:

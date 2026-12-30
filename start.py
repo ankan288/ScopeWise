@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 ENV = ROOT / ".venv"
 PYTHON = ENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 REQ = ROOT / "api/requirements.txt"
-MARK = ENV / ".briefready-installed"
+MARK = ENV / ".scopewise-installed"
 
 
 def open_when_ready(url):
@@ -30,8 +30,8 @@ def open_when_ready(url):
 
 
 if __name__ == "__main__":
-    if sys.version_info < (3, 11):
-        raise SystemExit("Use Python 3.12 to start BriefReady.")
+    if sys.version_info < (3, 10):
+        raise SystemExit("Use Python 3.10 or newer to start ScopeWise.")
     if not (ROOT / "web/dist/index.html").exists():
         raise SystemExit("Build web/ first with npm ci and npm run build.")
     if not PYTHON.exists():

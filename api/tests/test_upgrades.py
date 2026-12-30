@@ -11,7 +11,7 @@ client = TestClient(main.app)
 
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
-    monkeypatch.setenv("BRIEFREADY_DB_PATH", str(tmp_path / "test.db"))
+    monkeypatch.setenv("SCOPEWISE_DB_PATH", str(tmp_path / "test.db"))
     monkeypatch.setenv("APP_MODE", "fixture")
 
 
@@ -292,7 +292,7 @@ def test_unwritable_database_fails_visibly_without_losing_saved_project(
 ):
     assert save(snapshot(3)).is_success
     with monkeypatch.context() as patch:
-        patch.setenv("BRIEFREADY_DB_PATH", str(tmp_path))
+        patch.setenv("SCOPEWISE_DB_PATH", str(tmp_path))
         failed = save(snapshot(3), snapshot(4))
         assert failed.status_code == 503
         assert failed.json()["code"] == "storage_unavailable"
