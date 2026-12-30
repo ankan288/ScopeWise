@@ -238,6 +238,8 @@ def save_project(
         for i, snap in enumerate(history):
             before = saved[i] if i < len(saved) else None
             if before:
+                if before.get("orders", []) != snap.get("orders", []):
+                    raise Conflict(stale)
                 if any(
                     before.get(k) != snap.get(k)
                     for k in ("messages", "decisions", "version", "ready", "blockers")

@@ -85,3 +85,18 @@ test('literal evidence is bound to its source', () => {
   assert.ok(!evidenceOK({ ...quote, source: 'm2' }, demo))
   assert.deepEqual(merged([quote], [quote]), [quote])
 })
+
+test('change totals include the reviewed baseline', async () => {
+  const { quote } = await import('../src/domain')
+  assert.match(
+    quote({
+      change: 'Checkout',
+      currency: 'INR',
+      base: 5000,
+      rate: 500,
+      hours: 4,
+      days: 2,
+    }),
+    /revised total INR 7000/,
+  )
+})

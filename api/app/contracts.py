@@ -240,7 +240,29 @@ class ScopeCreepResponse(Model):
     mode: Literal["live", "heuristic"]
 
 
+class Order(Model):
+    change: str = Field(pattern=r"\S", max_length=600)
+    currency: Literal["INR", "USD", "EUR", "GBP"]
+    base: int = Field(ge=0, le=1000000000)
+    rate: int = Field(ge=0, le=1000000)
+    hours: int = Field(ge=0, le=10000)
+    days: int = Field(ge=0, le=3650)
+
+
+class Advice(Order):
+    brief: str = Field(max_length=20000)
+    tone: Literal["Friendly", "Professional", "Firm"]
+    language: Literal["English", "Hindi", "Bengali"]
+
+
+class Suggestion(Model):
+    risks: list[str] = Field(max_length=10)
+    reply: str = Field(min_length=1, max_length=3000)
+    suggested_hours: int = Field(ge=0, le=10000)
+
+
 class Snapshot(Check):
+    orders: list[Order] = Field(default_factory=list, max_length=29)
     # Reuse the exact validation applied to /v1/check for every saved version.
     request_id: Literal["snapshot"] = Field(default="snapshot", exclude=True)
     blockers: list[Key]
@@ -275,6 +297,8 @@ class ProjectSave(Model):
         for old, new in zip(self.history, self.history[1:]):
             if (
                 new.version != old.version + 1
+                or new.orders[:len(old.orders)] != old.orders
+                or len(new.orders) > len(old.orders) + 1
                 or new.messages[: len(old.messages)] != old.messages
             ):
                 raise ValueError("invalid version history")

@@ -36,7 +36,37 @@ export type Output = {
   changes: Change[]
   warnings: { field: Key; code: string }[]
 }
+export type Order = {
+  change: string
+  currency: string
+  base: number
+  hours: number
+  rate: number
+  days: number
+}
+export function quote(o: Order) {
+  const extra = o.hours * o.rate
+  return (
+    o.change.trim() +
+    ' — ' +
+    o.hours +
+    ' h × ' +
+    o.currency +
+    ' ' +
+    o.rate +
+    ' = +' +
+    extra +
+    '; revised total ' +
+    o.currency +
+    ' ' +
+    (o.base + extra) +
+    '; +' +
+    o.days +
+    ' days.'
+  )
+}
 export type Snapshot = {
+  orders?: Order[]
   messages: Message[]
   decisions: Row[]
   version: number
@@ -189,6 +219,11 @@ export function formatBrief(s: Snapshot, title: string, unverified = false) {
   const open = openQuestions(s.decisions)
   if (open.length)
     add('Open questions', open.map((r) => '• ' + r.question).join('\n'))
+  if (s.orders?.length)
+    add(
+      'Change orders · latest terms take precedence',
+      s.orders.map(quote).join('\n'),
+    )
   if (s.approved && !unverified)
     lines.push(
       'External approval recorded ' +
