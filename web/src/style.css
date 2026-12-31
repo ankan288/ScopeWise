@@ -1,6 +1,11 @@
 @import 'tailwindcss' source(none);
 @source "./*.tsx";
-:root {
+:root{
+  --dusk:#262052; --deep:#181338; --ember:#ff965d;
+  --unit:8px; --space-1:var(--unit); --space-2:16px; --space-3:24px; --space-4:32px; --space-6:48px;
+  --display:clamp(56px,7.1vw,124px);
+  --copy:clamp(19px,1.58vw,30px);
+  --label:clamp(16px,1.36vw,26px);
   font-family: 'DM Sans Variable', Arial, sans-serif;
   color: #202039;
   background: #f8f9fc;
@@ -323,12 +328,12 @@ footer {
   white-space: nowrap;
 }
 .primary {
-  color: white;
-  background: var(--violet);
+  color: var(--deep);
+  background: var(--ember);
   box-shadow: 0 2px 4px #3727a31c;
 }
 .primary:not(:disabled):hover {
-  background: #5030c9;
+  background: #ffaf7e;
   box-shadow: 0 3px 8px #3826b52b;
 }
 .entryfoot .primary {
@@ -1663,4 +1668,48 @@ html:has(.cb[data-theme=dark]) { background: #0c1216; color-scheme: dark; }
   .cb header > .containerx > .flex { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
   .cb header .headbtn { min-width: 32px; min-height: 40px; }
   .cb header .logo { margin-right: 6px; }
+}
+
+.sw-skip {
+  position: fixed;
+  z-index: 2147483647;
+  right: var(--space-3);
+  top: var(--space-3);
+  background: var(--deep);
+  color: white;
+  border: 1px solid #fff6;
+  border-radius: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+}
+button:focus-visible, .landing-nav-link:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+}
+button[data-success=true] {
+  color: #114f3e;
+  background: #d5f6e9;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button, .landing-nav-link {
+    transition: scale 160ms ease, background-color 180ms ease, color 180ms ease,
+      box-shadow 180ms ease, filter 160ms ease;
+  }
+  @media (hover: hover) {
+    button:enabled:hover, .landing-nav-link:hover {
+      scale: 1.025;
+      filter: brightness(1.05);
+    }
+  }
+  button:enabled:active, .landing-nav-link:active {
+    scale: .96;
+    transition-duration: 75ms;
+  }
+  button[data-success=true] svg, .sw-done svg, button[aria-pressed=true] svg {
+    animation: sw-confirm 320ms ease-out;
+  }
+  @keyframes sw-confirm {
+    from { scale: .65; opacity: .4; }
+    65% { scale: 1.15; }
+    to { scale: 1; opacity: 1; }
+  }
 }
