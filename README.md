@@ -1,6 +1,6 @@
 # ScopeWise • Team Olympus
 
-[Production setup](docs/hosting.md)
+[Open ScopeWise](https://scopewise-pi.vercel.app/) · [CodePulse Round 2 walkthrough](evidence/submission.md) · [Production setup](docs/hosting.md)
 
 ScopeWise helps a freelancer turn a website request into a versioned brief. Review evidence, resolve questions, export a PDF and collect a response for a specific version. The launcher and some configuration names retain the original BriefReady name.
 
@@ -9,6 +9,10 @@ Sign in to access your own projects. Every new account starts as an editor, incl
 Use the same origin for the app and API. Login is required for every workspace action, including fixture mode. The old REQUIRE_AUTH switch no longer bypasses login. The password recovery link is hidden. Sessions use a keyed digest stored in the active database. Render generates SESSION_SECRET for new Blueprint deployments. For an existing service, set SESSION_SECRET once in the service environment using a private random value generated with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Keep the value out of Git. Local runs without a configured secret use a fresh process key. Restarting with a new key or upgrading from the previous session format requires another login. Use HTTPS and COOKIE_SECURE=true in production. The hosted Blueprint requires Neon PostgreSQL. Preserve any legacy disk until the migration is verified. Check hosting costs before deploying.
 
 ## Round 2
+
+[Editable workflow and architecture diagrams](evidence/ScopeWise_Diagrams.drawio) · [Participant feedback log](evidence/feedback.csv)
+
+The hosted app uses Neon PostgreSQL. Use manual review if AI is busy and share the review link directly. Retaining original files in R2 and sending Resend invitations require additional configuration.
 
 See the [submission record](evidence/submission.md), [test results](evidence/TESTS.md) and [contribution evidence](evidence/contributions.csv). The demo uses fictional data. After launching, choose **Create Account** for your workspace or log in to an existing one. The reviewer only needs the version-specific link.
 
@@ -142,7 +146,7 @@ Pass `--env-file api/.env` before the image name to choose a mode. The container
 
 ## Limitations
 
-The app supports one English website conversation of up to ten messages with 4,000 characters per message and 16,000 overall. The default request limit is 128 KiB. Project history and file imports have larger limits. A missing source or failed meaning check cannot become a model-confirmed item. A human can still enter an incorrect interpretation in manual review. Screenshots show simulated client exchanges. See the submission record for user testing and release status.
+The app supports one website conversation per brief of up to ten messages with 4,000 characters per message and 16,000 overall. The default request limit is 128 KiB. Project history and file imports have larger limits. A missing source or failed meaning check cannot become a model-confirmed item. A human can still enter an incorrect interpretation in manual review. Screenshots show simulated client exchanges. See the submission record for user testing and release status.
 
 ## Change review and operations
 
