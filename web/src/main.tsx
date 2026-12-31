@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { AuthUser } from './AuthPages'
 import { request } from './api'
-import { PUBLIC_PATHS, publicPageFromPath, shouldPlayLandingPreloader, type PublicPage } from './publicRoutes'
+import { PUBLIC_PATHS, publicPageFromPath, type PublicPage } from './publicRoutes'
 import { PageLoadBoundary, PageLoading } from './PageLoading'
 import Preloader from '@/components/ui/preloader'
 import '@fontsource-variable/dm-sans/index.css'
@@ -22,12 +22,12 @@ function App() {
   const [authChecking, setAuthChecking] = useState(true)
   const [publicPage, setPublicPage] = useState<PublicPage>(() => publicPageFromPath(window.location.pathname))
   const [portalToken, setPortalToken] = useState<string | null>(() => new URLSearchParams(window.location.search).get('portal'))
-  // Keep the greeting at app level so it never replays on internal navigation.
-  const [showPreloader, setShowPreloader] = useState(() => shouldPlayLandingPreloader(window.location.pathname, window.location.search))
+  // Only a successful form submission starts the greeting. Restoring a
+  // session on refresh and opening a client portal bypass it.
+  const [showPreloader, setShowPreloader] = useState(false)
   const completePreloader = useCallback(() => setShowPreloader(false), [])
 
   function navigatePublic(page: PublicPage, replace = false) {
-    setShowPreloader(false)
     const path = PUBLIC_PATHS[page]
     if (window.location.pathname !== path || window.location.search || window.location.hash) {
       if (replace) window.history.replaceState(null, '', path)
@@ -98,14 +98,22 @@ function App() {
   }, [portalToken])
 
   function handleAuthSuccess(user: AuthUser) {
+    setShowPreloader(true)
     setAuthUser(user)
     navigatePublic('landing', true)
   }
 
   if (!portalToken && authChecking) return <PageLoading />
   if (portalToken || authUser) {
-    return <Workspace authUser={authUser} portalToken={portalToken} setPortalToken={setPortalToken}
-      onLogout={() => { setAuthUser(null); navigatePublic('landing', true) }} />
+    return <>
+      <div inert={showPreloader}>
+        <Suspense fallback={<PageLoading />}>
+          <Workspace authUser={authUser} portalToken={portalToken} setPortalToken={setPortalToken}
+            onLogout={() => { setShowPreloader(false); setAuthUser(null); navigatePublic('landing', true) }} />
+        </Suspense>
+      </div>
+      {showPreloader && <Preloader onComplete={completePreloader} />}
+    </>
   }
   if (publicPage === 'login') {
     return <LoginPage onSuccess={handleAuthSuccess} onSwitch={() => navigatePublic('register')} onBackHome={() => navigatePublic('landing')} />
@@ -113,15 +121,8 @@ function App() {
   if (publicPage === 'register') {
     return <RegisterPage onSuccess={handleAuthSuccess} onSwitch={() => navigatePublic('login')} onBackHome={() => navigatePublic('landing')} />
   }
-  const greetingVisible = publicPage === 'landing' && showPreloader
-  return <>
-    <div inert={greetingVisible}>
-      <LandingPage page={publicPage} onNavigate={navigatePublic}
-        onGetStarted={() => navigatePublic('register')} onLogin={() => navigatePublic('login')}
-        showBackground={!greetingVisible} />
-    </div>
-    {greetingVisible && <Preloader onComplete={completePreloader} />}
-  </>
+  return <LandingPage page={publicPage} onNavigate={navigatePublic}
+    onGetStarted={() => navigatePublic('register')} onLogin={() => navigatePublic('login')} />
 }
 
 createRoot(document.getElementById('root')!).render(
