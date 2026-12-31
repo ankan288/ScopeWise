@@ -138,7 +138,7 @@ export default function Impact({
               {result}
             </p>
             <button
-              className="primary whitespace-normal text-center"
+              className="secondary whitespace-normal text-center"
               disabled={!s.ready}
               onClick={() => publish(o)}
             >

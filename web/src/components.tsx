@@ -85,7 +85,7 @@ export function CopyButton({
   }
   return (
     <>
-      <button className={className} disabled={!text} onClick={copy}>
+      <button className={className} disabled={!text} data-success={copied} onClick={copy}>
         {copied ? <Check /> : <Copy />}
         {copied ? 'Copied' : label}
       </button>

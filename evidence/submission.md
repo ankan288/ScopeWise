@@ -1,6 +1,6 @@
 # ScopeWise · Team Olympus · CodePulse Round 2
 
-[Open the app](https://scopewise-pi.vercel.app/) · [Public source](https://github.com/ankan288/ScopeWise) · [Render backup](https://scopewise-api-og9m.onrender.com/) · [Build reviewed](https://github.com/ankan288/ScopeWise/commit/8f80666c98e6d3fccc84178b3c553ba9531b8dff)
+[Open the app](https://scopewise-pi.vercel.app/) · [Public source](https://github.com/ankan288/ScopeWise) · [Render backup](https://scopewise-api-og9m.onrender.com/) · [Build reviewed](https://github.com/ankan288/ScopeWise/commit/9dfda81941fc3f1eb5546d204f4e79c1cf155009)
 
 A freelancer quotes a view-only bakery site. After approval, the client asks for online deposits. ScopeWise brings the previous exclusion into the review, so the freelancer can clarify the change and preserve the original agreement.
 
@@ -32,15 +32,15 @@ See [integration notes](../docs/hosting.md), [external resources](resources.csv)
 
 ## Evidence and limitations
 
-[Tests](TESTS.md) cover 142 backend and 24 frontend checks. The team turned developer feedback into regression cases for declined requests and Android additions. [Participant feedback](feedback.csv) contains no independent results yet. Use the [testing protocol](../docs/13-feedback.md) and record only consented, anonymized observations.
+[Tests](TESTS.md) cover 176 backend and 59 frontend checks. The team turned developer feedback into regression cases for declined requests and Android additions. [Participant feedback](feedback.csv) contains no independent results yet. Use the [testing protocol](../docs/13-feedback.md) and record only consented, anonymized observations.
 
 - Groq returned successful English and Bengali results during earlier hosted testing. Gemini hit timeout and quota limits. Live Gemini success and audio quality remain unverified.
-- Import works separately from retaining originals. Private Cloudflare R2 storage and Resend invitations are disabled on the reviewed deployment. Share a review link manually. A typed name does not verify identity.
+- Import works separately from retaining originals. The browser tests simulated Cloudflare R2 storage and Resend delivery. Share a review link manually. A typed name does not verify identity.
 
 ## Team contributions
 
 - **Ankan Ghosh** built the FastAPI service and model integration, validated evidence, handled revisions and tested failure recovery.
-- **Mehali Basu** designed the review screens, built the editable brief, connected it to the API and led usability testing.
+- **Mehali Basu** designed the review screens, built the editable brief and connected it to the API.
 
 [Team-confirmed roles and supporting code](contributions.csv)
 

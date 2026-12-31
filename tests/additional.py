@@ -71,6 +71,15 @@ try:
         def say(text):
             expect(page.get_by_text(text, exact=True).last).to_be_visible()
 
+        def check_controls(screen):
+            undersized = screen.locator(".cb").evaluate("""root =>
+                [...root.querySelectorAll('button, a, summary, select')]
+                  .filter(el => el.getClientRects().length && (el.offsetWidth < 44 || el.offsetHeight < 44))
+                  .map(el => el.getAttribute('aria-label') || el.textContent)
+            """)
+            assert not undersized, undersized
+            assert screen.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
         def review(v, actions, count):
             if v > 1:
                 click("Add reply")
@@ -106,16 +115,28 @@ try:
             say("Demo mode")
             page.emulate_media(color_scheme="light", reduced_motion="reduce")
             page.reload()
+            expect(page.locator(".cb")).to_have_attribute("data-palette", "forest")
+            expect(page.locator(".cb")).to_have_css("background-color", "rgb(230, 235, 227)")
+            expect(page.locator(".cb header")).to_have_css("background-color", "rgb(12, 59, 46)")
+            expect(page.locator(".entryfoot .primary")).to_have_css("background-color", "rgb(255, 186, 0)")
+            click("Colour palette")
+            click("Ocean")
+            expect(page.locator(".cb")).to_have_attribute("data-palette", "ocean")
+            check_controls(page)
             click("Switch to dark theme")
             page.reload()
             expect(page.locator(".cb")).to_have_attribute("data-theme", "dark")
+            expect(page.locator(".cb")).to_have_attribute("data-palette", "ocean")
             page.set_viewport_size({"width": 360, "height": 780})
             click("Projects")
             expect(btn("Start a brief")).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth<=360")
+            check_controls(page)
             snap("empty-dashboard-dark")
             click("Start a brief")
             click("Switch to light theme")
+            click("Colour palette")
+            click("Forest Gold")
             page.set_viewport_size({"width": 1440, "height": 940})
             print("Form focus, theme persistence and mobile empty state passed", flush=True)
             page.get_by_text("Import a message or voice note", exact=True).click()
@@ -220,6 +241,11 @@ try:
             print("Client invitation with simulated Resend passed", flush=True)
             click("Close")
             click("Projects")
+            check_controls(page)
+            click("Filter")
+            click("Status")
+            click("Draft")
+            click("Remove Status filter")
             reminder = page.get_by_role("link", name="Draft reminder")
             href = unquote(reminder.get_attribute("href"))
             assert href.startswith("mailto:asha@example.org?") and pending in href
@@ -241,11 +267,22 @@ try:
                 click("Close")
                 client = browser.new_page()
                 client.on("pageerror", lambda error: errors.append(str(error)))
+                client.set_viewport_size({"width": 390, "height": 844})
                 client.goto(url)
-                client.get_by_label("Your name").fill("Asha Rao")
+                expect(client.locator(".sign-off .primary")).to_have_css("background-color", "rgb(255, 186, 0)")
+                name = client.get_by_label("Your name")
+                expect(name).to_be_visible()
+                assert name.evaluate("el => parseFloat(getComputedStyle(el).borderTopWidth) > 0")
+                assert client.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                if action == "Request changes":
+                    for line in ("Online ordering remains excluded", "20 February 2027", "Revised total INR 35000"):
+                        expect(client.locator(".brief")).to_contain_text(line)
+                name.fill("Asha Rao")
                 if action == "Request changes":
                     client.get_by_text("Review individual requirements", exact=True).click()
                     client.locator("select").first.select_option("Revise")
+                client.set_viewport_size({"width": 360, "height": 800})
+                check_controls(client)
                 client.get_by_label("Notes or requested changes").fill(note)
                 client.get_by_role("button", name=action, exact=True).click()
                 expect(client.locator("body")).to_contain_text(result)
@@ -309,6 +346,8 @@ try:
                 ("We don't need checkout", []),
                 ("No need to rush", []),
                 ("make an Android app", ["scope"]),
+                ("Add delivery tracking", ["pages"]),
+                ("Add a Bengali version", ["pages"]),
             ]:
                 click("Add reply")
                 page.locator("#message").fill(phrase)
@@ -322,14 +361,29 @@ try:
                 click("Discard draft")
                 click("Discard")
             print("Custom reply alerts passed", flush=True)
+            page.set_viewport_size({"width": 360, "height": 800})
             estimate.click()
-            page.get_by_label("Requested change", exact=True).fill("Add checkout")
+            page.get_by_label("Requested change", exact=True).fill("Add online payments")
             page.get_by_label("Current total").fill("25000")
-            page.get_by_label("Hourly rate").fill("500")
-            page.get_by_label("Extra hours").fill("4")
+            page.get_by_label("Hourly rate").fill("1000")
+            page.get_by_label("Extra hours").fill("10")
+            page.get_by_label("Extra days").fill("5")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert estimate.evaluate("el => el.parentElement.scrollWidth <= el.parentElement.clientWidth + 1")
             click("Save change as version 5 for fresh approval")
             say("Version 5 · Ready for client review")
-            expect(page.locator(".brief").last).to_contain_text("revised total INR 27000")
+            expect(page.locator(".brief").last).to_contain_text("revised total INR 35000")
+            page.set_viewport_size({"width": 1440, "height": 940})
+            with page.expect_download() as change_pdf:
+                click("Export PDF")
+            pdf = images / "amendment.pdf"
+            change_pdf.value.save_as(pdf)
+            if shutil.which("pdftotext"):
+                contents = " ".join(subprocess.check_output(
+                    ["pdftotext", str(pdf), "-"], text=True
+                ).split())
+                for expected in ("Online ordering remains excluded", "20 February 2027", "Revised total INR 35000"):
+                    assert expected in contents, expected
             print("Change order saved with fresh approval required", flush=True)
             url = respond(
                 "Request changes", "Changes requested by Asha Rao", "Revise the menu"

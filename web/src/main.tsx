@@ -112,7 +112,12 @@ function App() {
             onLogout={() => { setShowPreloader(false); setAuthUser(null); navigatePublic('landing', true) }} />
         </Suspense>
       </div>
-      {showPreloader && <Preloader onComplete={completePreloader} />}
+      {showPreloader && (
+        <>
+          <Preloader onComplete={completePreloader} />
+          <button type="button" className="sw-skip" onClick={completePreloader}>Skip intro</button>
+        </>
+      )}
     </>
   }
   if (publicPage === 'login') {

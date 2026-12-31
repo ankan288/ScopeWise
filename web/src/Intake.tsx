@@ -37,7 +37,9 @@ export default function Intake({
       N(
         data.truncated
           ? 'Preview limited to the first 20,000 characters.'
-          : 'Check the extracted text before adding it.',
+          : /\.pdf$/i.test(file.name)
+            ? 'Check the preview against the original. Text extraction covers up to 20 pages. Image-only PDFs use OCR on the first 5 pages. Scanned pages in mixed PDFs may be missing.'
+            : 'Check the extracted text before adding it.',
       )
     } catch (e) {
       N((e as Error).message)

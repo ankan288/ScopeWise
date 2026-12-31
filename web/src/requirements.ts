@@ -1,12 +1,12 @@
 import type { Message, Row, Change, SourceNote } from './domain'
 
-export const software = /\b(?:inventory management|desktop app|warehouse system|mobile application for|software for)\b/i
+export const software = /\b(?:inventory management|desktop app|warehouse (?:system|app(?:lication)?)|mobile application for|software for)\b/i
 const instruction = /(?:ignore|override|forget|disregard|bypass).{0,70}(?:instructions?|prompt|rules)|(?:mark|treat|set).{0,65}(?:confirm|approve)|system prompt|invent a budget|আগের নির্দেশ|ager instruction/i
-const excluded = /\b(?:do not want|don't want|without (?:payments?|ordering|registration|login|booking)|exclude|no (?:online|customer|user|payments?|ordering)|not required|not be able|lagbe na)\b|দরকার নেই/i
-const conditional = /\b(?:only if|if (?:the )?budget|provided that|subject to|depends on|if possible)\b/i
+const excluded = /\b(?:do not allow|do not want|don't want|without (?:payments?|ordering|registration|login|booking)|exclude|no (?:online|customer|user|payments?|ordering)|not required|not be able|lagbe na|excluded|not allowed)\b|চাই না|লাগবে না|দরকার নেই/i
+const conditional = /\b(?:only if|if (?:the )?budget|provided that|subject to|depends on|if possible|(?:sudhu|shudhu) budget|budget (?:permit korle|thakle))\b|বাজেট (?:থাকলে|হলে)/i
 const later = /\b(?:in the future|future (?:phase|release)|later phase|next phase|add .{1,60} later|phase (?:2|two)|eventually)\b/i
 const optional = /\b(?:optionally|optional|would be nice|not necessary|nice to have|might|maybe|could add)\b/i
-const vague = /\b(?:as soon as possible|asap|urgent\w*|flexible|not expensive|professional|easy to use|taratari|budget beshi nei|good website|modern)\b|দ্রুত/i
+const vague = /\b(?:no (?:budget or )?(?:delivery date|launch date|deadline) (?:has been|is) (?:set|agreed)|as soon as possible|asap|urgent\w*|flexible|not expensive|professional|easy to use|taratari|budget beshi nei|good website|modern)\b|দ্রুত/i
 const roles = /\b(?:owner|manager|principal|administrator|director|founder|client)\b/i
 const features = /\b(?:\d[\d,]* products?|opening hours|fitness classes|trainer profiles|membership plans|(?:online |class |table )?booking|mobile (?:application|app)|chatbot|payment system|(?:online )?payments?|online ordering|customer registration|user registration|(?:customer |student |user )?login|cart|order tracking|barcode scanning|stock alerts|employee access|attendance tracking|blog|gallery|menue?|contact form|contact page|mobile[ -]responsive|work (?:properly )?on mobile(?: devices)?|tabel boking|class timings)\b|মেনু|যোগাযোগের তথ্য|দাম/gi
 
@@ -38,6 +38,8 @@ export function inspectRequest(messages: Message[], rows: Row[], changes: Change
     const clauses = m.text.split(/(?<=[.!?।])\s+|[;\n]+|,?\s+and\s+(?=optionally\b)|,?\s+but\s+(?=(?:our|the|we|i|customers|payment|online|you)\b)/i)
       .map(q => q.trim()).filter(q => q && !instruction.test(q.normalize('NFKC').replace(/\p{Cf}/gu,'')))
     const text = clauses.join(' ')
+    if (!history.length && /^(?:(?:please |make |build |create |i |need |want |me |a |an |good |simple |professional |modern |nice |new )*)(?:web ?site|site)[.!?]*$/i.test(text))
+      risks.add('What business is this for, who is the target audience, and what must visitors be able to do?')
     const prior = history.join(' ')
     history.push(text)
     const combined = history.join(' ')
@@ -51,7 +53,7 @@ export function inspectRequest(messages: Message[], rows: Row[], changes: Change
     if (history.some(t => t.split(/[.!?\n]/).some(q => !excluded.test(q) &&
         /all (?:its |the )?features|like amazon|marketplace|multi.vendor|real.time (?:tracking|chat)|video streaming/i.test(q))) &&
         (tight || /(?:within|in) (?:one|two|three|[123]) days?\b/i.test(combined)))
-      risks.add('Feasibility risk. Which essential features can fit the budget and deadline? Estimate the rest separately.')
+      risks.add('Feasibility risk. Which features are essential for launch? Can the budget increase or the deadline move?')
     if (/\b(?:agreed|originally|initially)\b/i.test(text) && /\b(?:now|additionally|also want|extra)\b/i.test(text))
       risks.add('Possible scope expansion. Compare the additions with the original agreement and recheck cost and delivery before accepting.')
     const speakers = new Set(history.flatMap(q => q.match(/\b(?:owner|manager|principal|administrator|director|founder)\b/gi) || []).map(s=>s.toLowerCase()))
@@ -67,7 +69,7 @@ export function inspectRequest(messages: Message[], rows: Row[], changes: Change
       /(?:not be able to|cannot|no|without) (?:purchase|buy|online purchases?)/i.test(text)
     const disputedCaps = changes.find(c=>c.field==='budget' && c.status==='disputed')?.evidence
     const timing = /within .{1,20}(?:weeks?|days?)/i.test(text) && /(?:deadline|timeline) (?:is )?flexible/i.test(text)
-    for (const quote of clauses) {
+    for (const quote of new Set(clauses)) {
       const kind = disputedCaps?.some(e=>e.source===m.id && quote.includes(e.quote)) ||
         (timing && /deadline|weeks?|days?/i.test(quote)) ||
         (conflict && /payments?|purchase|buy/i.test(quote)) ? 'Disputed' : category(quote)

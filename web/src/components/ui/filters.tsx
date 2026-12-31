@@ -1,5 +1,5 @@
 import {
-  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -47,13 +47,13 @@ export const READINESS_VALUES = [
 function FilterIcon({ type, val }: { type: FilterType; val?: string }) {
   if (val) {
     if (val === 'Approved')
-      return <CircleCheck className="size-3.5 text-emerald-500" />
+      return <CircleCheck className="size-3.5" />
     if (val === 'Pending approval')
-      return <Clock className="size-3.5 text-amber-500" />
+      return <Clock className="size-3.5" />
     if (val === 'Ready for review')
-      return <CircleDotDashed className="size-3.5 text-sky-500" />
+      return <CircleDotDashed className="size-3.5" />
     if (val === 'Draft')
-      return <CircleDashed className="size-3.5 text-slate-400" />
+      return <CircleDashed className="size-3.5" />
     if (type === 'Client') return <UserCircle className="size-3.5" />
     if (type === 'Readiness') return <SignalHigh className="size-3.5" />
   }
@@ -72,8 +72,24 @@ function useOutsideClose(
   open: boolean,
   close: () => void,
 ) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
+    // Keep menus inside the viewport even after adding a long client filter.
+    const align = () => {
+      const trigger = ref.current
+      const menu = trigger?.querySelector<HTMLElement>('.card')
+      if (!trigger || !menu) return
+      const { left: x, top, bottom } = trigger.getBoundingClientRect()
+      const right = document.documentElement.clientWidth - 16 - menu.offsetWidth
+      menu.style.left = Math.min(0, right - x) + 'px'
+      const above = top - (innerWidth > 560 ? 96 : 16)
+      const below = innerHeight - bottom - 16
+      const upward = below < 320 && above > below
+      menu.dataset.side = upward ? 'above' : 'below'
+      menu.style.maxHeight = Math.max(144, upward ? above : below) + 'px'
+    }
+    align()
+    window.addEventListener('resize', align)
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close()
     }
@@ -83,6 +99,7 @@ function useOutsideClose(
     window.addEventListener('keydown', onKey)
     window.addEventListener('pointerdown', onDown)
     return () => {
+      window.removeEventListener('resize', align)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('pointerdown', onDown)
     }
@@ -108,6 +125,7 @@ function OperatorChip({
     <div ref={ref} className="relative">
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className="px-2 py-1 text-xs font-medium transition hover:opacity-80"
         style={{ background: 'var(--cb-well, #eef0f7)' }}
@@ -121,8 +139,8 @@ function OperatorChip({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.12 }}
-            className="card absolute left-0 top-full z-50 mt-1 min-w-[110px] p-1"
-            style={{ borderRadius: 12, padding: 4 }}
+            className="card absolute left-0 top-full z-50 mt-2 min-w-[110px] p-1"
+            style={{ borderRadius: 16, padding: 8 }}
           >
             {ops.map((op) => (
               <button
@@ -132,7 +150,7 @@ function OperatorChip({
                   onChange(op)
                   setOpen(false)
                 }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-black/5"
+                className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-xs hover:bg-black/5"
               >
                 <span>{op}</span>
                 {operator === op && <Check className="size-3" />}
@@ -172,8 +190,9 @@ function ValueChip({
     <div ref={ref} className="relative">
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1.5 px-2 py-1 text-xs font-medium transition hover:opacity-80"
+        className="flex items-center gap-2 px-2 py-1 text-xs font-medium transition hover:opacity-80"
         style={{ background: 'var(--cb-well, #eef0f7)' }}
       >
         <FilterIcon type={type} val={values[0]} />
@@ -188,15 +207,16 @@ function ValueChip({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.14 }}
-            className="card absolute left-0 top-full z-50 mt-1 w-[210px] p-1.5"
-            style={{ borderRadius: 14, padding: 6 }}
+            className="card absolute left-0 top-full z-50 mt-2 w-[210px] p-2"
+            style={{ borderRadius: 16, padding: 8 }}
           >
-            <div className="mb-1.5 flex items-center gap-1.5 border-b border-black/10 px-2 pb-1.5">
-              <Search className="size-3.5 opacity-60" />
+            <div className="mb-2 flex items-center gap-2 border-b border-black/10 px-2 pb-2">
+              <Search className="size-3.5" />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                aria-label={type + " values"}
                 placeholder={type + '…'}
                 className="w-full bg-transparent text-xs outline-none"
                 style={{ border: 'none', padding: 0, margin: 0 }}
@@ -205,13 +225,14 @@ function ValueChip({
             </div>
             <div className="max-h-48 overflow-y-auto">
               {filtered.length === 0 ? (
-                <p className="px-2 py-2 text-xs opacity-60">No results found.</p>
+                <p className="px-2 py-2 text-xs">No results found.</p>
               ) : (
                 filtered.map((opt) => {
                   const checked = values.includes(opt)
                   return (
                     <button
                       key={opt}
+                      aria-pressed={checked}
                       type="button"
                       onClick={() => {
                         const next = checked
@@ -219,16 +240,16 @@ function ValueChip({
                           : [...values, opt]
                         onChange(next)
                       }}
-                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-black/5"
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs hover:bg-black/5"
                     >
                       <span
-                        className="grid size-3.5 place-items-center rounded border border-current/30"
+                        className="grid size-6 shrink-0 place-items-center rounded border border-current/30"
                         style={{
                           background: checked ? 'var(--cb-pill, #14202a)' : 'transparent',
-                          color: checked ? 'var(--cb-on-pill, #fff)' : 'transparent',
+                          color: checked ? 'var(--cb-on-pill)' : 'inherit',
                         }}
                       >
-                        <Check className="size-2.5" />
+                        {checked && <Check />}
                       </span>
                       <FilterIcon type={type} val={opt} />
                       <span className="truncate">{opt}</span>
@@ -294,10 +315,10 @@ export function ProjectFilters({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.92 }}
             transition={{ duration: 0.15 }}
-            className="flex items-center gap-[1px] overflow-visible rounded-lg text-xs shadow-xs"
+            className="flex items-center gap-2 overflow-visible rounded-lg text-xs filter-group"
           >
             <div
-              className="flex items-center gap-1.5 rounded-l-lg px-2 py-1 font-medium"
+              className="flex items-center gap-2 rounded-l-lg px-2 py-1 font-medium"
               style={{ background: 'var(--cb-well, #eef0f7)' }}
             >
               <FilterIcon type={filter.type} />
@@ -346,7 +367,7 @@ export function ProjectFilters({
               onClick={() =>
                 setFilters((prev) => prev.filter((f) => f.id !== filter.id))
               }
-              className="rounded-r-lg px-1.5 py-1 transition hover:opacity-75"
+              className="rounded-r-lg px-2 py-1 transition hover:opacity-75"
               style={{ background: 'var(--cb-well, #eef0f7)' }}
             >
               <X className="size-3.5" />
@@ -359,7 +380,6 @@ export function ProjectFilters({
         <button
           type="button"
           className="secondary"
-          style={{ minHeight: 30, padding: '4px 10px', fontSize: 12 }}
           onClick={() => setFilters([])}
         >
           Clear
@@ -369,8 +389,7 @@ export function ProjectFilters({
       <div ref={menuRef} className="relative">
         <button
           type="button"
-          className="secondary flex items-center gap-1.5"
-          style={{ minHeight: 32, padding: '4px 12px', fontSize: 12.5 }}
+          className="secondary flex items-center gap-2"
           aria-expanded={open}
           onClick={() => {
             setOpen((o) => !o)
@@ -388,15 +407,16 @@ export function ProjectFilters({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -4, scale: 0.98 }}
               transition={{ duration: 0.14 }}
-              className="card absolute left-0 top-full z-50 mt-1.5 w-[220px] p-1.5"
-              style={{ borderRadius: 14, padding: 6 }}
+              className="card absolute left-0 top-full z-50 mt-2 w-[220px] p-2"
+              style={{ borderRadius: 16, padding: 8 }}
             >
-              <div className="mb-1.5 flex items-center gap-1.5 border-b border-black/10 px-2 pb-1.5">
-                <Search className="size-3.5 opacity-60" />
+              <div className="mb-2 flex items-center gap-2 border-b border-black/10 px-2 pb-2">
+                <Search className="size-3.5" />
                 <input
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
+                  aria-label="Search filter options"
                   placeholder={selectedType ? selectedType + '…' : 'Filter…'}
                   className="w-full bg-transparent text-xs outline-none"
                   style={{ border: 'none', padding: 0, margin: 0 }}
@@ -405,7 +425,7 @@ export function ProjectFilters({
               </div>
               <div className="max-h-52 overflow-y-auto">
                 {listItems.length === 0 ? (
-                  <p className="px-2 py-2 text-xs opacity-60">
+                  <p className="px-2 py-2 text-xs">
                     No results found.
                   </p>
                 ) : selectedType ? (
@@ -429,7 +449,7 @@ export function ProjectFilters({
                         setSelectedType(null)
                         setQuery('')
                       }}
-                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-black/5"
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs hover:bg-black/5"
                     >
                       <FilterIcon type={selectedType} val={val} />
                       <span className="truncate">{val}</span>
@@ -444,7 +464,7 @@ export function ProjectFilters({
                         setSelectedType(t)
                         setQuery('')
                       }}
-                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-black/5"
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs hover:bg-black/5"
                     >
                       <FilterIcon type={t} />
                       <span>{t}</span>
