@@ -72,7 +72,7 @@ export default function Intake({
         Import message or audio
       </summary>
       <p>
-        PDF (first 20 pages), DOCX, email (.eml), WhatsApp (.txt), PNG, JPEG or
+        PDF (first 20 pages), DOCX, PNG, JPEG or
         MP3/WAV/OGG. Up to 4 MiB. Browser dictation may use an external speech
         service.
       </p>

@@ -1,4 +1,4 @@
-import { clarifications, constraint, instruction, vagueQuality } from './clarifications'
+import { clarifications, constraint, instruction, original, expansion as isAddition, vagueQuality } from './clarifications'
 import { evidenceOK, labels, type Change, type Key, type Message, type Row, type Stage, type Output } from './domain'
 import { category } from './requirements'
 
@@ -249,6 +249,14 @@ export function checkedAnalysis(out: Output, messages: Message[], version: numbe
       changes.set('deadline',{...rule,status:'unclear',value:null,reason:'Check the calendar date with the client.',
         question:'What is the correct launch date?'})
     }
+    // The original page count alone does not contradict an added feature.
+    if (!version && rule.field === 'scope' && rule.status === 'unclear' &&
+        rule.evidence.length === 2 && original.test(rule.evidence[0].quote) &&
+        isAddition.test(rule.evidence[1].quote) && existing?.status === 'disputed' &&
+        existing.evidence.every(e=>e.source===latest.id && rule.evidence[0].quote.includes(e.quote))) {
+      changes.set('scope',rule)
+      continue
+    }
     // Restore omitted, explicit features only when the model quoted a strict
     // subset verbatim. Keep paraphrases, warnings and earlier decisions intact.
     if (!version && rule.field === 'scope' && rule.status === 'pending_review' &&
@@ -264,6 +272,8 @@ export function checkedAnalysis(out: Output, messages: Message[], version: numbe
        (rule.field==='acceptance' && !existing?.value && rule.evidence.some(e=>vagueQuality.test(e.quote))) ||
        (rule.field==='style' && !existing))) changes.set(rule.field,rule)
     else if (!existing && !version && (rule.status === 'pending_review' ||
+        (rule.field === 'deadline' && rule.status === 'unclear' &&
+          rule.evidence.some(e=>/\bwithin \w+ (?:days?|weeks?|months?)\b/i.test(e.quote))) ||
         (rule.field === 'budget' && rule.status === 'unclear' && rule.question)) &&
       ['budget','deadline','pages','content'].includes(rule.field) && !out.warnings.some(w=>w.field===rule.field)) {
       changes.set(rule.field,{...rule,reason:'Found in the original message. Review the quote with the client.'})

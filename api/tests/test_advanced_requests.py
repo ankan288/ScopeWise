@@ -38,3 +38,17 @@ def test_sparse_provider(index):
         assert rows["commerce"].status == "disputed"
         assert "cash" in rows["commerce"].question
         assert rows["scope"].status == "unclear"
+
+
+def test_baseline_alone_does_not_prove_a_scope_dispute():
+    from app.contracts import Analysis, Change
+    from app.review import reconcile
+
+    text = CASES[0]
+    row = Change(field="scope", status="disputed", value=None, reason="Page count conflict",
+                 evidence=[dict(source="m0", quote=text.split(" with a budget")[0])])
+    output = Analysis(request_id="test", base_version=0, changes=[row], warnings=[])
+    result = reconcile(output, {"m0": text}, "m0", {})
+    scope = next(c for c in result.changes if c.field == "scope")
+    assert scope.status == "unclear"
+    assert [e.quote for e in scope.evidence] == [s + "." for s in text.split(". ")[:2]]

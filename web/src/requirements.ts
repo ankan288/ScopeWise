@@ -106,6 +106,9 @@ export function inspectRequest(messages: Message[], rows: Row[], changes: Change
           if (!labels.some(label => label.includes(value[0]))) labels.push(value[0])
       }
       for (const label of new Set(labels)) {
+        // A platform title can repeat a more specific action in the same message.
+        if (/^booking$/i.test(label) && /appointment booking (?:platform|system|app|website)/i.test(body) &&
+            kind === 'Explicit' && clauses.some(q=>category(q)==='Explicit' && /\bbook appointments?\b/i.test(q))) continue
         const disputed = disputes.some(e=>(quote.includes(e.quote) || e.quote.includes(quote)) &&
           (contains(e.quote,label) || contains(label,e.quote)))
         const classification = disputed ? 'Disputed' :
@@ -116,6 +119,10 @@ export function inspectRequest(messages: Message[], rows: Row[], changes: Change
           if (r.field === 'pages') term = term.replace(/ pages?[.!]?$/i,'')
           if (r.field === 'budget' || r.field === 'deadline')
             term = term.replace(/^(?:(?:my|our|the) )?(?:maximum )?(?:budget|launch|(?:delivery )?deadline)(?: is| by| on| of)?[: ]+/i,'')
+          // A provider can cite just the duration rather than the whole launch sentence.
+          if (r.field === 'deadline' && r.status === 'unclear' &&
+              r.evidence.some(e=>e.source===m.id && /^within \w+ (?:days?|weeks?|months?)$/i.test(e.quote) &&
+                contains(label,e.quote) && quote.includes(e.quote))) return true
           if (r.status === 'unclear' && r.evidence.some(e=>e.source===m.id && e.quote===quote) &&
               (r.field==='scope' && (original.test(quote) || expansion.test(quote)) ||
                r.field==='deadline' && /within \w+ (days?|weeks?|months?)/i.test(label) ||

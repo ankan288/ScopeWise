@@ -102,7 +102,6 @@ type Modal =
   | null
 const modeNames = {
   fixture: 'Demo mode',
-  live: 'AI live',
   manual: 'Manual mode',
   offline: 'Offline review',
   limited: 'Limited analysis',
@@ -946,17 +945,12 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
             Scope<span>Wise</span>
           </div>
           <div className="workspace-nav">
-            <span
-              className={
-                'mode ' +
-                (mode === 'live' && liveUnavailable ? 'offline' : mode)
-              }
-            >
-              {mode === 'fixture' ? <FlaskConical /> : <i />}
-              {limited ? 'Limited analysis' : mode === 'live' && liveUnavailable
-                ? 'AI unavailable'
-                : modeNames[mode]}
-            </span>
+            {(mode !== 'live' || limited || liveUnavailable) && (
+              <span className={'mode ' + (mode === 'live' && liveUnavailable ? 'offline' : mode)}>
+                {mode === 'fixture' ? <FlaskConical /> : <i />}
+                {limited ? 'Limited analysis' : mode === 'live' ? 'AI unavailable' : modeNames[mode]}
+              </span>
+            )}
             {!portalToken && (
               <button
                 className="headbtn"

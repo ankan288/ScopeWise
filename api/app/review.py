@@ -432,7 +432,13 @@ def reconcile(output, source, latest, previous):
     if (baseline and extra and text.index(baseline) < text.index(extra) and not previous
             and not find(r"\b(?:not|never|unless|maybe|if)\b", baseline)
             and not find(r"\b(?:not|never|unless|maybe|if|exclude|no|without (?:a |an )?(?:payment|checkout))\b", extra)):
-        if not rows.get("scope") or rows["scope"].status != "disputed":
+        # A quote from the original agreement alone cannot establish that
+        # the additions contradict it. Preserve independently cited conflicts.
+        scope_row = rows.get("scope")
+        baseline_only = scope_row and all(
+            e.source == latest and e.quote in baseline for e in scope_row.evidence
+        )
+        if not scope_row or scope_row.status != "disputed" or baseline_only:
             suggest("scope", [baseline, extra], "The first quote is the original agreement. The second asks for extra work.",
                     "Which additions should be priced separately, and how will they affect delivery?")
         if find(r"\b(?:payments?|checkout|online ordering)\b", extra) and not (rows.get("commerce") and rows["commerce"].status == "disputed"):

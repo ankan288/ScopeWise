@@ -315,7 +315,8 @@ try:
                 status=429, headers={"X-Job-Complete":"1","Retry-After":"2"},
                 json={"message":"AI is busy."}))
             limited.goto(base)
-            expect(limited.locator(".mode").first).to_contain_text("AI live")
+            expect(limited.locator("#message")).to_be_visible()
+            expect(limited.locator(".workspace-nav .mode")).to_have_count(0)
             limited.locator("#message").fill(
                 "Build a website like Amazon with all its features within two days. My budget is ₹500.")
             limited.get_by_role("button", name="Analyse request", exact=True).click()
