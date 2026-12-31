@@ -157,12 +157,12 @@ export const UserDropdown = ({
       </DropdownMenuTrigger>
 
       <DropdownMenuContent
-        className="no-scrollbar w-[310px] rounded-2xl bg-gray-50 dark:bg-black/90 p-0"
+        className="sw-profile-menu no-scrollbar w-[310px] rounded-2xl bg-gray-50 dark:bg-black/90 p-0"
         align="end"
       >
         <section className="bg-white dark:bg-gray-100/10 backdrop-blur-lg rounded-2xl p-1 shadow border border-gray-200 dark:border-gray-700/20">
           <div className="flex items-center p-2">
-            <div className="flex-1 flex items-center gap-2">
+            <div className="min-w-0 flex-1 flex items-center gap-2">
               <Avatar className="cursor-pointer size-10 border border-white dark:border-gray-700">
                 {user.avatar ? <AvatarImage src={user.avatar} alt={user.name} /> : null}
                 <AvatarFallback>{user.initials}</AvatarFallback>
@@ -195,7 +195,7 @@ export const UserDropdown = ({
                 </span>
               </DropdownMenuSubTrigger>
               <DropdownMenuPortal>
-                <DropdownMenuSubContent className="bg-white dark:bg-white/10 backdrop-blur-lg">
+                <DropdownMenuSubContent className="sw-profile-menu bg-white dark:bg-white/10 backdrop-blur-lg">
                   <DropdownMenuRadioGroup
                     value={selectedStatus}
                     onValueChange={onStatusChange}
