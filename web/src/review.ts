@@ -89,17 +89,23 @@ export type ScopePart = { label: string; evidence: Change['evidence'][number] }
 // Avoid breaking apart exclusions, conditions, alternatives or uncertain claims.
 export function scopeParts(change: Change): ScopePart[] {
   if (change.field !== 'scope' || change.status !== 'pending_review' || !change.value) return []
+  // Only split when the proposal and its source clauses contain the same
+  // words in the same order. Keep paraphrases intact for manual review.
+  const normalize = (s: string) => s.toLowerCase().replace(/[.,!।\s]+/g, ' ').trim()
+  const clauses: string[] = []
   const parts: ScopePart[] = []
   for (const evidence of change.evidence) {
     if (/\b(?:no|never|not|without|except|unless|if|or|maybe|might|instead|only|ignore|optional|future|later|nice|conditional|excluded)\b|n['’]t\b|\?/i.test(evidence.quote)) return []
     for (const clause of evidence.quote.split(/(?<=[.!।])\s+|\n+/).map(s => s.trim()).filter(Boolean)) {
       if (/^(?:we|i|(?:the )?client)\s+(?:will|can|shall)\s+(?:provide|supply|send)\b.*\b(?:photos?|images?|text|copy|content|logos?)\b/i.test(clause)) continue
+      clauses.push(clause)
       const match = clause.match(/^(.+?\b(?:see|view|display|show|list)\s+)(.+?)(?:\s+and\s+)(.+?)[.!]?$/i)
       if (match && !/\b(?:can|must|should|book|pay|register|sign|download|buy|submit|view|see|show|display)\b/i.test(match[3])) {
         for (const object of match.slice(2)) parts.push({label: match[1] + object, evidence})
       } else parts.push({label: clause, evidence})
     }
   }
+  if (normalize(clauses.join(" ")) !== normalize(change.value)) return []
   const unique = [...new Map(parts.map(p => [p.label, p])).values()]
   if (unique.length < 2 || unique.length > 8 || unique.map(p => p.label).join('\n').length > 400) return []
   // Never promote an unrelated sentence from a broad evidence span.

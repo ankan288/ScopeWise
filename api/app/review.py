@@ -207,13 +207,15 @@ def reconcile(output, source, latest, previous):
         if not find(r"\b(?:if|optional|maybe|later|future|no|not|without|budget|deadline)\b", quantity):
             suggest("scope", [quantity], "The requested catalogue size affects delivery.", value=quantity)
 
+    qualified = r"\b(?:optional(?:ly)?|would be nice|only if|if (?:the )?budget|provided that|subject to|in the future|next phase|phase (?:2|two)|not necessary|might need|nice to have)\b"
+
     # A qualified feature cannot be proposed as an unconditional page or order.
     for key in ("pages", "commerce"):
         candidate = rows.get(key)
         if not candidate or not candidate.value or key in corrections:
             continue
         for line in clauses:
-            if len(line) > 400 or not find(r"\b(?:optional|would be nice|only if|in the future|not necessary|might need)\b", line):
+            if len(line) > 400 or not find(qualified, line):
                 continue
             if any(find(r"\b" + word + r"\b", candidate.value)
                    for word in re.findall(r"\b(?:blog|booking|checkout|payments?|registration)\b", line, re.I)):
@@ -232,11 +234,14 @@ def reconcile(output, source, latest, previous):
     # A broad generated scope must not silently make qualified features mandatory.
     scope = rows.get("scope")
     if scope and scope.value:
+        if no_pay and not conflict and find(r"\b(?:payments?|pay online)\b", scope.value) and not find(NO_PAY, scope.value):
+            suggest("scope", [no_pay[0]], "The proposed scope may include excluded payments.",
+                    "Which features should be included without online payments?")
         if excluded and find(r"\b(?:orders?|ordering|payments?|registration)\b", scope.value) and not find(r"\b(?:no|exclude|excluded|without|not)\b", scope.value):
             suggest("scope", [excluded[0]], "The proposed scope includes excluded services.",
                     "Which remaining features should be included at launch?")
         for line in clauses:
-            if len(line) > 400 or not find(r"\b(?:optional|would be nice|only if|in the future|not necessary|might need)\b", line):
+            if len(line) > 400 or not find(qualified, line):
                 continue
             nouns = re.findall(r"\b(?:blog|booking|app|application|chatbot|payments?|registration)\b", line, re.I)
             if any(find(r"\b" + word + r"\b", scope.value) for word in nouns):

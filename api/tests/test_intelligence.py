@@ -81,3 +81,13 @@ def test_source_notes_must_be_unique_and_verbatim():
                     [dict(note, quote="new menu")]]:
         with pytest.raises(ValueError, match="Invalid source note"):
             Snapshot(**data, notes=invalid)
+
+
+def test_keep_qualified_features_out_of_unconditional_proposals():
+    for text, proposal in [
+        ("Add a blog in phase two.", "Add a blog"),
+        ("A blog is optional.", "Include blog"),
+        ("Add online booking if the budget allows.", "Add online booking"),
+        ("No online payments at launch.", "Accept online payments"),
+    ]:
+        assert check(text, scope=proposal)["scope"].status == "unclear"
