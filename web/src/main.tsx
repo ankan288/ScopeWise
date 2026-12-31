@@ -15,6 +15,7 @@ const loadAuthPages = () => import('./AuthPages')
 const LandingPage = lazy(() => loadLandingPage().then(m => ({ default: m.LandingPage })))
 const LoginPage = lazy(() => loadAuthPages().then(m => ({ default: m.LoginPage })))
 const RegisterPage = lazy(() => loadAuthPages().then(m => ({ default: m.RegisterPage })))
+const SignupOnboarding = lazy(() => import('./SignupOnboarding'))
 const Workspace = lazy(() => import('./Workspace'))
 
 function App() {
@@ -25,6 +26,7 @@ function App() {
   const [portalToken, setPortalToken] = useState<string | null>(() => new URLSearchParams(window.location.search).get('portal'))
   // Only a successful form submission starts the greeting. Restoring a
   // session on refresh and opening a client portal bypass it.
+  const [onboarding, setOnboarding] = useState(false)
   const [showPreloader, setShowPreloader] = useState(false)
   const completePreloader = useCallback(() => setShowPreloader(false), [])
 
@@ -101,6 +103,7 @@ function App() {
   }, [portalToken])
 
   function handleAuthSuccess(user: AuthUser) {
+    setOnboarding(publicPage === 'register')
     setShowPreloader(true)
     setAuthUser(user)
     navigatePublic('landing', true)
@@ -111,8 +114,10 @@ function App() {
     return <>
       <div inert={showPreloader}>
         <Suspense fallback={<PageLoading />}>
-          <Workspace authUser={authUser} portalToken={portalToken} setPortalToken={setPortalToken}
-            onLogout={() => { setShowPreloader(false); setAuthUser(null); navigatePublic('landing', true) }} />
+          {onboarding && authUser && !portalToken
+            ? !showPreloader && <SignupOnboarding user={authUser} done={() => setOnboarding(false)} />
+            : <Workspace authUser={authUser} portalToken={portalToken} setPortalToken={setPortalToken}
+            onLogout={() => { setShowPreloader(false); setAuthUser(null); navigatePublic('landing', true) }} />}
         </Suspense>
       </div>
       {showPreloader && (
