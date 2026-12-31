@@ -4,6 +4,8 @@
 
 A freelancer quotes a view-only bakery site. After approval, the client asks for online deposits. ScopeWise brings the previous exclusion into the review, so the freelancer can clarify the change and preserve the original agreement.
 
+[Round 2 candidate tests, benchmark and three-minute demo](ROUND2-QA.md)
+
 ## Try it
 
 1. Register a workspace account. Use fictional data. Paste the [bakery enquiry](../fixtures/v1-analyze.json) and inspect each proposed decision against its quote. Confirm the supported scope and leave ambiguous details open.
@@ -32,7 +34,7 @@ See [integration notes](../docs/hosting.md), [external resources](resources.csv)
 
 ## Evidence and limitations
 
-[Tests](TESTS.md) cover 176 backend and 59 frontend checks. The team turned developer feedback into regression cases for declined requests and Android additions. [Participant feedback](feedback.csv) contains no independent results yet. Use the [testing protocol](../docs/13-feedback.md) and record only consented, anonymized observations.
+The [earlier test record](TESTS.md) covers 176 backend and 59 frontend checks. See the [candidate report](ROUND2-QA.md) for the latest local results. The team turned developer feedback into regression cases for declined requests and Android additions. [Participant feedback](feedback.csv) contains no independent results yet. Use the [testing protocol](../docs/13-feedback.md) and record only consented, anonymized observations.
 
 - Groq returned successful English and Bengali results during earlier hosted testing. Gemini hit timeout and quota limits. Live Gemini success and audio quality remain unverified.
 - Import works separately from retaining originals. The browser tests simulated Cloudflare R2 storage and Resend delivery. Share a review link manually. A typed name does not verify identity.

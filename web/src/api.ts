@@ -1,4 +1,12 @@
 export const base = (import.meta.env?.VITE_API_BASE_URL || '').replace(/\/$/, '')
+export function retrySeconds(header: string | null, now = Date.now()) {
+  const value = header?.trim()
+  if (!value) return 60
+  const seconds = /^\d+$/.test(value) ? Number(value) :
+    value.endsWith('GMT') ? Math.ceil((Date.parse(value) - now) / 1000) : NaN
+  return Number.isSafeInteger(seconds) ? Math.max(1, seconds) : 60
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -101,7 +109,7 @@ async function queuedRequest(path: string, signal: AbortSignal, body: unknown, o
       if (response.headers.get('X-Job-Complete') === '1' || [400, 404, 409, 413, 422].includes(response.status))
         remember(id)
       throw new ApiError(result?.message || 'Analysis interrupted. Retry to reconnect.', response.status,
-        Number(response.headers.get('Retry-After')) || 60)
+        retrySeconds(response.headers.get('Retry-After')))
     }
     if (!result || (path === '/v1/analyze' && result.request_id !== item.key))
       throw new ApiError('Invalid analysis result. Retry to reconnect.', 503)
@@ -145,7 +153,7 @@ export async function request(
     throw new ApiError(
       result?.message || 'The API is unavailable.',
       response.status,
-      Number(response.headers.get('Retry-After')) || 60,
+      retrySeconds(response.headers.get('Retry-After')),
     )
   if (!result)
     throw new Error(

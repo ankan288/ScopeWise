@@ -241,9 +241,13 @@ def auth_login(data: LoginRequest, request: Request):
 
 
 @app.get("/v1/auth/me")
-def auth_me(request: Request):
+def auth_me(request: Request, optional: bool = False):
     token = security.token_for(request)
-    user = storage.get_session_user(token or "")
+    # The public page can request an anonymous session check. Protected
+    # endpoints and the default /me contract still require authentication.
+    user = storage.get_session_user(token) if token else None
+    if not user and optional:
+        return {"user": None}
     if not user:
         return error(401, "unauthorized", "Please log in to continue.")
     return {"user": user}

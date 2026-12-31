@@ -142,3 +142,33 @@ test('Keep the original price visible without applying it to expanded work',()=>
   assert.match(out.budget.question!,/original price/)
   assert.ok(!analyze('Initially we sold shirts on our website for ₹500 each.').budget)
 })
+
+test('Only fill in unsupported omissions when the scope is quoted verbatim',()=>{
+  const first='Build a website for my gym.'
+  const text=first+' Members should see opening hours, fitness classes and trainer profiles.'
+  const messages=[{id:'m0',text}]
+  const scope=analyze(first).scope
+  const out={request_id:'id',base_version:0,warnings:[],changes:[scope]}
+  assert.equal(checkedAnalysis(out,messages,0,true).changes[0].value,text)
+  const edited={...scope,value:'A gym website'}
+  assert.equal(checkedAnalysis({...out,changes:[edited]},messages,0,true).changes[0].value,edited.value)
+  const warnings=[{field:'scope' as const,code:'unsupported'}]
+  assert.equal(checkedAnalysis({...out,warnings},messages,0,true).changes[0].value,first)
+})
+
+test('Calendar checks handle invalid dates, leap years and equivalent formats',()=>{
+  assert.equal(analyze('Launch by February 29, 2028.').deadline.status,'pending_review')
+  const text='Launch by 29 February 2027.'
+  const deadline=analyze(text).deadline
+  assert.equal(deadline.status,'unclear')
+  const model={...deadline,value:text,status:'pending_review' as const}
+  assert.equal(checkedAnalysis({request_id:'id',base_version:0,warnings:[],changes:[model]},[{id:'m0',text}],0,true).changes[0].status,'unclear')
+  assert.equal(analyze('Launch by 2027-05-01. Deadline May 1, 2027.').deadline.status,'unclear')
+  assert.equal(analyze('Launch by 1 May 2027 or 2 May 2027.').deadline.status,'unclear')
+  assert.notEqual(analyze('Add booking later. No booking at launch.').commerce.status,'disputed')
+})
+
+test('Do not convert individual prices or monthly fees to fixed budgets',()=>{
+  assert.equal(analyze('Budget ₹500 per product.').budget.status,'unclear')
+  assert.equal(analyze('Budget ₹200 monthly.').budget.status,'unclear')
+})

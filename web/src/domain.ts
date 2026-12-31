@@ -133,6 +133,7 @@ export type PortalData = {
 export type Stage = {
   notes?: SourceNote[]
   omittedScope?: number[]
+  reviewed?: Key[]
   messages: Message[]
   rows: Row[]
   suggestions: Change[]
@@ -197,6 +198,7 @@ export function evidenceOK(q: Quote, messages: Message[]) {
 export function resolve(stage: Stage, row: Row): Stage {
   return {
     ...stage,
+    reviewed: [...new Set([...(stage.reviewed ?? []), row.field])],
     rows: stage.rows.map((r) => (r.field === row.field ? row : r)),
     suggestions: stage.suggestions.filter((c) => c.field !== row.field),
     checked: false,

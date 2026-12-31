@@ -1,5 +1,5 @@
 import './workspace.css'
-import { checkedAnalysis, fallbackAllowed, limitedChanges, limitedNotice } from './limitedAnalysis'
+import { checkedAnalysis, fallbackAllowed, limitedChanges, limitedNotice, retrySuggestions } from './limitedAnalysis'
 import { inspectRequest, software } from './requirements'
 import { intakeRows, reviewLabel, reviewQuestion, prioritize, suggestionCount, scopeParts, selectedScope } from './review'
 import { Skeleton, useAppearance, useToast } from './Feedback'
@@ -225,7 +225,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const pending = stage?.suggestions.find((c) => c.field === active)
   const quotes = merged(focus?.evidence || [], pending?.evidence || [])
   const editing = stage?.suggestions.find(c => c.field === editor)
-  const editingParts = editing && mode === 'live' && !rows.find(r => r.field === editor)?.value
+  const editingParts = editing && (mode === 'live' || limited) && !rows.find(r => r.field === editor)?.value
     ? scopeParts(editing) : []
   const editingSelection = editingParts.length ? selectedScope(editingParts, stage?.omittedScope ?? []) : null
   const questions = openQuestions(rows)
@@ -592,7 +592,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
         scopeError: partial ? 'Only basic scope checks ran. The AI check was unavailable.' : undefined })
     } catch (e) {
       update({ scopeChecking: false, scopeError: e instanceof ApiError && e.code === 429
-        ? 'Scope check is busy. Retry in a minute.' : 'Scope check failed. Review changes before saving.' })
+        ? 'Scope check is busy. Try again in ' + e.wait + ' seconds.' : 'Scope check failed. Review changes before saving.' })
     }
   }
 
@@ -670,7 +670,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   async function retryAnalysis() {
     if (!stage || busy || Date.now() < waitUntil) return
     if (stage.analysisFailed && !window.confirm(
-      'Retry AI analysis? A successful result will replace any unsaved decision edits.',
+      'Retry AI analysis? Reviewed decisions will stay. New suggestions may replace unchecked items.',
     )) return
     if (mode === 'limited' || mode === 'offline') {
       // Recheck availability without resubmitting a private message to a
@@ -705,13 +705,15 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
       (out) => {
         out = checkedAnalysis(out, msgs, version - 1, mode !== 'fixture')
         setLiveUnavailable(false)
+        const suggestions = retrySuggestions(stage, out.changes)
         setUndo(null)
         setEditor(null)
         setStage({
           messages: msgs,
           notes,
-          rows: prioritize(current?.decisions || intakeRows(msgs[0].text), msgs.map(m => m.text).join(' '), out.changes),
-          suggestions: out.changes || [],
+          reviewed: stage.reviewed,
+          rows: prioritize(stage.rows, msgs.map(m => m.text).join(' '), suggestions),
+          suggestions,
           warnings: out.warnings || [],
           scopeCreep: [],
           notice: '',
@@ -720,7 +722,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
           analysisFailed: false,
         })
         void checkScope(msgs, false)
-        setActive(out.changes[0]?.field || 'scope')
+        setActive(suggestions[0]?.field || 'scope')
         setError('')
       },
       (err) => {
@@ -1502,7 +1504,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
               <button className="secondary" disabled={busy || !undo || undo.after.rows !== stage.rows}
                 onClick={() => {
                   if (!undo || undo.after.rows !== stage.rows) return
-                  setStage({ ...stage, rows: undo.before.rows, suggestions: undo.before.suggestions, checked: false })
+                  setStage({ ...stage, rows: undo.before.rows, reviewed: undo.before.reviewed, suggestions: undo.before.suggestions, checked: false })
                   setActive(undo.field)
                   setUndo(null)
                   setError('')
@@ -1685,9 +1687,10 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
               <section
                 className="card decisions"
                 id="decision-list"
+                aria-labelledby="decision-title"
                 tabIndex={-1}
               >
-                <h2>
+                <h2 id="decision-title">
                   <ListChecks />
                   Decisions{' '}
                   <span className="muted small">{rows.length} fields</span>
@@ -1696,7 +1699,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                 {ordered.map((r) => {
                   const c = stage.suggestions.find((x) => x.field === r.field)
                   const open = r.field === active
-                  const parts = c && mode === 'live' && !r.value ? scopeParts(c) : []
+                  const parts = c && (mode === 'live' || limited) && !r.value ? scopeParts(c) : []
                   const omitted = stage.omittedScope ?? []
                   const selection = parts.length ? selectedScope(parts, omitted) : null
                   return (
@@ -1707,6 +1710,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                       <button
                         className="rowtitle"
                         aria-expanded={open}
+                        aria-controls={open ? "decision-" + r.field : undefined}
                         onClick={() => setActive(r.field)}
                       >
                         <span>{application && r.field === 'scope' ? 'Application scope' : application && r.field === 'pages' ? 'Screens and workflows' : labels[r.field]}</span>
@@ -1718,7 +1722,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                         <ChevronDown className={open ? 'rotate-180' : ''} />
                       </button>
                       {open && (
-                        <div className="detail">
+                        <div className="detail" id={"decision-" + r.field}>
                           <div className="between">
                             <h4>{r.priority} priority</h4>
                             <SourceLink />

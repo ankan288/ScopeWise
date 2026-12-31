@@ -60,8 +60,16 @@ export default defineConfig({
       // The Docker deployment serves dist via StaticFiles(html=True).
       // Give each public route its own index so refreshes work on that host too,
       // without changing the backend or requiring a catch-all server route.
-      async writeBundle({ dir }) {
+      async writeBundle({ dir }, bundle) {
         if (!dir) return
+        // Discover the hero and its stylesheet during HTML parsing, without
+        // fetching dashboard, export or example code on public page loads.
+        const landingHints = Object.keys(bundle)
+          .filter(file => /^assets\/LandingPage-[\w-]+\.(js|css)$/.test(file))
+          .map(file => file.endsWith('.css')
+            ? '<link rel="preload" as="style" href="/' + file + '">'
+            : '<link rel="modulepreload" crossorigin href="/' + file + '">')
+          .join('')
         const template = await readFile(path.join(dir,'index.html'), 'utf8')
         const urls: string[] = []
         for (const page of Object.keys(PUBLIC_PATHS) as PublicPage[]) {
@@ -71,6 +79,7 @@ export default defineConfig({
           let html = template.replace(/<title>.*?<\/title>/, '<title>' + meta.title + '</title>')
           for (const key of ['description','robots'] as const)
             html = html.replace(new RegExp('<meta name="' + key + '"[^>]*>'), '<meta name="' + key + '" content="' + meta[key] + '">')
+          if (page === 'landing') html = html.replace('</head>', landingHints + '</head>')
           if (meta.canonical) {
             urls.push('<url><loc>' + meta.canonical + '</loc></url>')
             html = html.replace('</head>', '<link rel="canonical" href="' + meta.canonical + '"></head>')

@@ -121,6 +121,8 @@ try:
         try:
             page.goto(base)
             expect(page.locator(".glass-render")).to_be_visible()
+            page.wait_for_function("""Array.from(document.querySelectorAll('.sw-sky canvas')).filter(
+                c => c.getContext('2d').getImageData(1,1,1,1).data[3] > 0).length === 2""")
             click("Try an example")
             page.wait_for_function("Number(getComputedStyle(document.querySelector('.sw-day')).opacity) > 0.95")
             click("Review the brief")
@@ -328,6 +330,24 @@ try:
             limited.get_by_role("button", name="Retry analysis", exact=True).click()
             expect(limited.locator("body")).to_contain_text("Retry failed")
             expect(budget).to_contain_text("confirmed", ignore_case=True)
+            # A successful retry must keep the budget already confirmed by the user.
+            limited.unroute("**/v1/analyze")
+
+            def recover(route):
+                payload = route.request.post_data_json
+                quote = "My budget is ₹500."
+                route.fulfill(json={
+                    "request_id": payload["request_id"], "base_version": 0, "warnings": [],
+                    "changes": [{"field": "budget", "status": "pending_review", "value": quote,
+                                 "reason": "Client budget", "evidence": [{"source": "m0", "quote": quote}]}],
+                })
+
+            limited.route("**/v1/analyze", recover)
+            limited.get_by_role("button", name="Retry analysis", exact=True).click()
+            expect(limited.get_by_text("Retry analysis", exact=True)).to_have_count(0)
+            expect(limited.locator("body")).not_to_contain_text("Limited analysis")
+            expect(budget).to_contain_text("confirmed", ignore_case=True)
+            assert limited.evaluate("document.documentElement.scrollWidth <= innerWidth")
             limited_context.close()
             print(
                 "PASS | browser journey, clipboard, history, conflict, manual, mobile, outage, refresh",

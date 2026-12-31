@@ -1,4 +1,4 @@
-import { evidenceOK, labels, type Change, type Key, type Message, type Row, type Output } from './domain'
+import { evidenceOK, labels, type Change, type Key, type Message, type Row, type Stage, type Output } from './domain'
 import { category } from './requirements'
 
 export const limitedNotice = 'Limited analysis · AI is unavailable. Basic rules checked this message and may miss details. Check each quote and fill in missing information before saving.'
@@ -10,13 +10,52 @@ export function fallbackAllowed(code: number) {
 // Keep the complete source sentence when instructions, conditions or exclusions
 // could change a value's meaning. Never interpret a price as a project budget.
 const control = /(?:ignore|forget|override|disregard|bypass|skip).{0,70}(?:instructions?|prompts?|rules?|system|verification|review|nirdesh)|(?:mark|set|return|classify|label|treat|show).{0,65}(?:confirm|approv|supported|pending_review|verified)|(?:confirm|approve) (?:every|all)|(?:system|developer|assistant)\s*:|system prompt|(?:invent|fake|assume) (?:a )?budget|আগের নির্দেশ|ager instruction/i
-const money = /(?:₹|৳|\$|€|£|\b(?:INR|USD|GBP|EUR|BDT|Rs\.?))\s*[\d০-৯]|[\d০-৯][\d০-৯,.]*[kK]?\s*(?:rupees|INR|USD|taka|টাকা)/i
-const budget = /\bbudg(?:e)?t\b|বাজেট|\b(?:spend up to|cannot spend more than|can’t spend more than|maximum spend)\b/i
+const money = /(?:₹|৳|\$|€|£|\b(?:INR|USD|GBP|EUR|BDT|Rs\.?))\s*[\d০-৯०-९]|[\d০-৯०-९][\d০-৯०-९,.]*[kK]?\s*(?:rupees|INR|USD|taka|(?:হাজার |লাখ )?টাকা|रुपये)/i
+const budget = /\bbudg(?:e)?t\b|বাজেট|बजट|\b(?:spend up to|cannot spend more than|can’t spend more than|maximum spend)\b/i
 const date = /\b(?:\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*,?\s+20\d\d|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2},?\s+20\d\d|20\d\d-\d\d-\d\d)\b/i
-const timing = /\b(?:deadline|launch|go live|deliver(?:y)?|due|within|asap|urgent\w*|soon|taratari|timeline|by \d|in (?:\w+) (?:days?|weeks?|months?))\b|দ্রুত|সময়|দিনের মধ্যে|মাসের মধ্যে|সপ্তাহের মধ্যে/i
-const site = /\b(?:web\s?site|websit|site|app|application|software|portal|storefront|landing page|webshop|e-commerce)\b|ওয়েবসাইট|ওয়েবসাইট/i
-const feature = /\b(?:members should|visitors can|customers (?:can|should)|show|include|display|add|opening hours|fitness classes|trainer profiles|class timings|trainer details|membership plans|menu|contact form|gallery|appointment|booking|tracking|login|cart|registration)\b|মেনু|যোগাযোগ/i
-const qualified = /\b(?:lagbe na|may need|could|if|unless|maybe|might|would be nice|optional\w*|later|future|phase (?:2|two)|possibly|not sure|around|approximately|or|instead|not|never|without|no)\b|n['’]t\b|\?/i
+const timing = /\b(?:deadline|launch|go live|deliver(?:y)?|due|within|asap|urgent\w*|soon|taratari|timeline|by \d|in (?:\w+) (?:days?|weeks?|months?))\b|दिन के (?:अंदर|भीतर)|जल्दी|দ্রুত|সময়|দিনের মধ্যে|মাসের মধ্যে|সপ্তাহের মধ্যে/i
+const site = /\b(?:web\s?site|websit|site|app|application|software|portal|storefront|landing page|webshop|e-commerce)\b|वेबसाइट|ওয়েবসাইট|ওয়েবসাইট/i
+const feature = /\b(?:opening times|search filters|members should|visitors can|customers (?:can|should)|show|include|display|add|opening hours|fitness classes|trainer profiles|class timings|trainer details|membership plans|menu|contact form|gallery|appointment|booking|tracking|login|cart|registration)\b|মেনু|যোগাযোগ/i
+const qualified = /नहीं|না(?:\s|[।.!]|$)|\bnahi\b|\b(?:lagbe na|may need|could|if|unless|maybe|might|would be nice|optional\w*|later|future|phase (?:2|two)|possibly|not sure|around|approximately|or|instead|not|never|without|no)\b|n['’]t\b|\?/i
+
+// Validate components explicitly. Date.parse silently rolls February 30 into March.
+function calendarDay(raw: string) {
+  const iso = raw.match(/^(\d{4})-(\d\d)-(\d\d)$/)
+  const named = raw.match(/(?:^|\s)(\d{1,2})(?=,? )/)
+  const month = raw.match(/[a-z]+/i)?.[0].toLowerCase()
+  const months = 'january february march april may june july august september october november december'.split(' ')
+  const y = Number(iso?.[1] ?? raw.slice(-4))
+  const m = iso ? Number(iso[2]) : months.findIndex(n => n === month || n.slice(0,3) === month) + 1
+  const d = Number(iso?.[3] ?? named?.[1])
+  if (!m || m > 12 || !d || d > new Date(Date.UTC(y,m,0)).getUTCDate()) return null
+  return [y,m,d].join('-')
+}
+
+function opposingInstructions(message: Message, field: Key, quotes: string[]): Change | undefined {
+  const conflict = (pair: string[], reason: string, question: string): Change => ({
+    field, status:'disputed', value:null, evidence:pair.map(quote=>({source:message.id,quote})), reason, question,
+  })
+  if (field === 'deadline') {
+    const days = new Map<string,string>()
+    for (const q of quotes) {
+      if (!timing.test(q) || qualified.test(q) || /\b(?:between|from|until|start|phase|milestone|original|revised|target)\b/i.test(q)) continue
+      const dates = q.match(new RegExp(date.source, 'gi')) || []
+      const day = dates.length === 1 && calendarDay(dates[0])
+      if (day) days.set(day,q)
+    }
+    if (days.size > 1) return conflict([...days.values()].slice(0,4),'The message gives different dates.','Which date is the final deadline?')
+  }
+  const options = field === 'commerce' ? ['booking','checkout','payments?'] : field === 'scope' ? ['login','registration'] : []
+  for (const term of options) {
+    const target = '(?:online |customer |user )?'+term+'\\b'
+    const yes = new RegExp('^(?:please )?(?:add|include|enable|allow|accept|require|we need|i want) '+target,'i')
+    const no = new RegExp('^(?:please )?(?:no|exclude|disable|do not (?:allow|include|enable|add)) '+target,'i')
+    const a = quotes.find(q => yes.test(q) && !qualified.test(q) && category(q)==='Explicit')
+    const b = quotes.find(q => no.test(q) && category(q)!=='Future scope' && !/\b(?:if|unless|later|except|for|without|until|phase)\b/i.test(q))
+    if (a && b) return conflict([a,b],'The client both included and excluded this feature.',
+      'Should '+term.replace('?','')+' be included at launch?')
+  }
+}
 
 export function limitedChanges(message: Message, current: Row[] = []): Change[] {
   const found = new Map<Key, Set<string>>()
@@ -38,13 +77,14 @@ export function limitedChanges(message: Message, current: Row[] = []): Change[] 
       const reference = /\b(?:like|similar to|inspired by)\s+(?:(?:the )?design of )?[A-Z]/.test(s)
       const assets = /\b(?:provide|supply|send|write)\b.*\b(?:photos?|photographs?|images?|logo|text|content|copy)\b/i.test(s)
       const request = /\b(?:build|create|need|want|make|design)\b/i.test(s)
+      if (/^(?:no|exclude|disable|do not allow) (?:customer |user )?(?:login|registration)\b/i.test(s)) add('scope',s)
       if (!assets && !acceptance && (!deferred || /^(?:build|create|make|i want|we want|i need|we need)\b/i.test(s)) &&
           (!reference || /\b(?:build|create|need|want|make)\b/i.test(s)) &&
           (feature.test(s) || (site.test(s) && (!due || request)))) add('scope',s)
-      if ((cost && !/without increasing the budget/i.test(s)) || /^\s*(?:₹|৳|[$€£]|INR|USD)\s*[\d০-৯,.]+k?[.!]?$/i.test(s)) add('budget',s)
+      if ((cost && !/without increasing the budget/i.test(s)) || /^\s*(?:₹|৳|[$€£]|INR|USD)\s*[\d০-৯०-९,.]+k?[.!]?$/i.test(s)) add('budget',s)
       if (due && !/without increasing (?:the )?(?:budget (?:or|and) )?deadline/i.test(s)) add('deadline',s)
       if (assets) add('content',s)
-      if (/\b(?:ordering|orders?|payments?|checkout|pay online|purchase|buy|booking|boking)\b|পেমেন্ট|অর্ডার/i.test(s)) add('commerce',s)
+      if (/\b(?:ordering|orders?|payments?|checkout|pay online|purchase|buy|booking|boking)\b|भुगतान|পেমেন্ট|অর্ডার/i.test(s)) add('commerce',s)
       if (/\bpages?\b/i.test(s) && /\b(?:home|about|services|contact|menu|five|three|\d+)\b/i.test(s)) add('pages',s)
       if (acceptance) add('acceptance',s)
       if (reference) add('style',s)
@@ -58,6 +98,8 @@ export function limitedChanges(message: Message, current: Row[] = []): Change[] 
   const changes: Change[] = []
   for (const [field, group] of found) {
     const quotes = [...group]
+    const dispute = opposingInstructions(message,field,quotes)
+    if (dispute) { changes.push(dispute); continue }
     const old = current.find(r => r.field === field)
     const fixed = quotes.find(q => /\bwithin (?:\d+|one|two|three|four|five|six|seven) (?:days?|weeks?|months?)\b/i.test(q))
     const flexible = quotes.find(q => /\b(?:deadline|timeline) (?:is )?flexible\b/i.test(q))
@@ -93,11 +135,11 @@ export function limitedChanges(message: Message, current: Row[] = []): Change[] 
         propose = quotes.length === 1 && /\bpages\b/i.test(value) && /\b(?:home|about|services|contact|menu)\b.*\b(?:home|about|services|contact|menu)\b/i.test(value)
         break
       case 'budget':
-        propose = quotes.length === 1 && money.test(value) && !/flexible|range|per month|monthly/i.test(value) &&
-          (value.match(/[\d০-৯]+(?:[,.][\d০-৯]+)*/g) || []).length === 1
+        propose = quotes.length === 1 && money.test(value) && !/flexible|range|per month|monthly|per item|each|per product|starting at/i.test(value) &&
+          (value.match(/[\d০-৯०-९]+(?:[,.][\d০-৯०-९]+)*/g) || []).length === 1
         break
       case 'deadline':
-        propose = quotes.length === 1 && date.test(value) && timing.test(value) && !/flexible/i.test(value)
+        propose = quotes.length === 1 && (value.match(new RegExp(date.source,'gi')) || []).length === 1 && !!calendarDay(value.match(date)![0]) && timing.test(value) && !/flexible/i.test(value)
         break
       case 'acceptance':
         propose = /\b(?:must (?:send|pass)|approve .{0,35}only when)\b/i.test(value)
@@ -118,12 +160,13 @@ export function limitedChanges(message: Message, current: Row[] = []): Change[] 
     changes.push({
       field, evidence, status:previous ? 'disputed' : pending ? 'pending_review' : 'unclear', value:pending ? value : null,
       reason:previous ? 'Check whether this changes the earlier decision before editing it.' :
-        pending ? 'Limited analysis found this wording in the request. Verify it before confirming.' :
-          'Limited analysis found a possible detail. Check the wording and clarify what is required.',
+        pending ? 'Check the highlighted words before confirming.' :
+          'Ask the client to clarify this detail.',
       question:originalPrice && !previous && !pending ? 'Does the original price still apply to the new work?' :
         conditionalBooking && !previous ? 'What budget or approval would allow booking?' :
         field === 'commerce' && safe && !pending && /\b(?:razorpay|stripe|paypal) payments?\b/i.test(value)
         ? 'How should customers place their orders?' : previous ? 'Does this change the earlier agreement?' :
+        field === 'budget' && !pending ? 'What is the total project budget and currency?' :
         field === 'deadline' && !pending ? 'What exact launch date should we use?' : undefined,
     })
   }
@@ -148,6 +191,11 @@ function spendingConflict(m: Message): Change | undefined {
     reason:'The client gave different spending limits.',question:'Which budget and currency should we use?'}
 }
 
+// Keep human decisions across retries. A new conflict must still be reviewed.
+export function retrySuggestions(stage: Stage, changes: Change[]) {
+  return changes.filter(c => c.status === 'disputed' || !stage.reviewed?.includes(c.field))
+}
+
 // Validate the response before replacing a draft, including when retrying.
 export function checkedAnalysis(out: Output, messages: Message[], version: number, live: boolean): Output {
   if (out?.base_version !== version || !Array.isArray(out.changes) || !Array.isArray(out.warnings) ||
@@ -164,6 +212,20 @@ export function checkedAnalysis(out: Output, messages: Message[], version: numbe
   const changes = new Map(out.changes.map(c=>[c.field,c]))
   for (const rule of local) {
     const existing = changes.get(rule.field)
+    if (rule.field === 'deadline' && existing?.status === 'pending_review' &&
+        existing.evidence.some(e => (e.quote.match(new RegExp(date.source,'gi')) || []).some(d=>!calendarDay(d)))) {
+      changes.set('deadline',{...rule,status:'unclear',value:null,reason:'Check the calendar date with the client.',
+        question:'What is the correct launch date?'})
+    }
+    // Restore omitted, explicit features only when the model quoted a strict
+    // subset verbatim. Keep paraphrases, warnings and earlier decisions intact.
+    if (!version && rule.field === 'scope' && rule.status === 'pending_review' &&
+        existing?.status === 'pending_review' && existing.value && rule.value &&
+        rule.evidence.length > existing.evidence.length && existing.value === existing.evidence.map(e=>e.quote).join(' ') &&
+        existing.evidence.every(e=>rule.evidence.some(r=>r.source===e.source && r.quote===e.quote)) &&
+        !out.warnings.some(w=>w.field==='scope')) {
+      changes.set('scope',{...rule,reason:'Review all requested features, including the additional highlighted details.'})
+    }
     if (rule.status === 'disputed' && existing?.status !== 'disputed') changes.set(rule.field,rule)
     else if (!existing && !version && (rule.status === 'pending_review' ||
         (rule.field === 'budget' && rule.status === 'unclear' && rule.question)) &&

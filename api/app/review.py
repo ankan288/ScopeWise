@@ -1,5 +1,7 @@
 """Reconcile model suggestions with explicit client wording. Never write decisions."""
 import re
+from datetime import date
+from decimal import Decimal
 
 from .contracts import Change, Evidence
 
@@ -101,6 +103,40 @@ def proposal_reason(row):
         "content": "The client identifies who will supply the website content.",
         "style": "The client describes a design preference in the quoted text.",
     }[row.field]
+
+
+
+# Require explicit monetary values and ISO dates to agree with their quoted
+# evidence. A mismatch becomes a question, never an automatic correction.
+AMOUNT = re.compile(r"(₹|৳|[$£€]|INR|USD|GBP|EUR|BDT)\s*(\d[\d,]*(?:\.\d+)?)\s*(k\b|lakh\b)?", re.I)
+ISO_DAY = re.compile(r"\b20\d\d-\d\d-\d\d\b")
+
+
+def amounts(text):
+    currencies = {"INR": "₹", "BDT": "৳", "USD": "$", "EUR": "€", "GBP": "£"}
+    result = set()
+    for unit, n, scale in AMOUNT.findall(text):
+        unit = unit.upper()
+        multiplier = {"k": 1000, "lakh": 100000}.get(scale.lower(), 1)
+        result.add((currencies.get(unit, unit), Decimal(n.replace(",", "")) * multiplier))
+    return result
+
+
+def unsupported_number(row):
+    if row.status != "pending_review" or row.field not in ("budget", "deadline"):
+        return False
+    quotes = " ".join(e.quote for e in row.evidence)
+    if row.field == "budget":
+        return bool(amounts(row.value) - amounts(quotes))
+    claimed = set(ISO_DAY.findall(row.value))
+    quoted = set(ISO_DAY.findall(quotes))
+    try:
+        for day in claimed | quoted:
+            date.fromisoformat(day)
+    except ValueError:
+        return True
+    # Preserve verified normalizations of written dates without an ISO literal.
+    return bool(quoted and claimed - quoted)
 
 
 def reconcile(output, source, latest, previous):
@@ -384,6 +420,13 @@ def reconcile(output, source, latest, previous):
                 "Which budget and currency should we use?", dispute=True)
 
     for key, row in list(rows.items()):
+        if unsupported_number(row):
+            row.value = None
+            row.status = "unclear"
+            row.reason = "The proposed amount or date needs a check against the source."
+            row.question = ("What is the exact project budget and currency?" if key == "budget"
+                            else "What is the correct launch date?")
+            continue
         if key not in corrections and key in TOPICS and key not in previous:
             quoted = " ".join(e.quote for e in row.evidence)
             if row.status == "unclear" and not find(TOPICS[key], quoted):

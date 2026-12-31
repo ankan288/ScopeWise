@@ -1,11 +1,11 @@
 // Draw the same mountain contours at two times of day. The scroll transition
 // only composites the two canvases, so trees and water never need a frame loop.
-export function paintHorizon(canvas: HTMLCanvasElement, day: boolean) {
+export function paintHorizon(canvas: HTMLCanvasElement | OffscreenCanvas, day: boolean,
+  width: number, height: number, scale: number) {
+  const w = (canvas.width = Math.ceil(width * scale))
+  const h = (canvas.height = Math.ceil(height * scale))
   const ctx = canvas.getContext('2d')
-  if (!ctx) return
-  const scale = Math.min(devicePixelRatio, 1.6, 2400 / innerWidth)
-  const w = (canvas.width = Math.ceil(canvas.clientWidth * scale))
-  const h = (canvas.height = Math.ceil(canvas.clientHeight * scale))
+  if (!ctx) throw new Error('Canvas context unavailable')
   if (!h || !w) return
   let seed = 43023
   const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
@@ -121,7 +121,7 @@ export function paintHorizon(canvas: HTMLCanvasElement, day: boolean) {
     const c = rand() > 0.5 ? 255 : 0
     grain.data.set([c, c, c, rand() * 10], i)
   }
-  const tile = document.createElement('canvas')
+  const tile = typeof document === 'undefined' ? new OffscreenCanvas(160, 160) : document.createElement('canvas')
   tile.width = tile.height = 160
   tile.getContext('2d')?.putImageData(grain, 0, 0)
   ctx.fillStyle = ctx.createPattern(tile, 'repeat') || 'transparent'

@@ -10,7 +10,13 @@ const profiles: Profile[] = [
     style: 'Are there interface guidelines or example applications?',
     deadline: 'When should the application be ready?',
   }],
-  [/school|স্কুল|বিদ্যালয়|বিদ্যালয়|bidyaloy/i, {
+  [/hotel|resort|guest house|হোটেল|होटल/i, {
+    scope: 'Should guests see room details, request a stay or book available dates?',
+    commerce: 'Do guests pay a deposit online or pay at the property?',
+    content: 'Who keeps room prices and availability up to date?',
+    acceptance: 'What confirmation should a guest receive after a booking request?',
+  }],
+  [/school|स्कूल|স্কুল|বিদ্যালয়|বিদ্যালয়|bidyaloy/i, {
     scope: 'Do families need admissions information, notices or a parent portal?',
     pages: 'Which admissions, class and notice pages should we include?',
     commerce: 'Will families apply or pay fees online, or will both stay offline?',
@@ -23,7 +29,7 @@ const profiles: Profile[] = [
     acceptance: 'Where should a patient enquiry arrive and what confirmation should the patient see?',
     pages: 'Which treatments, practitioners and location pages should we include?',
   }],
-  [/restaurant|resturant|রেস্তোরাঁ|রেস্টুরেন্ট/i, {
+  [/restaurant|रेस्तरां|resturant|রেস্তোরাঁ|রেস্টুরেন্ট/i, {
     pages: 'Which pages should show menus, locations and contact options?',
     commerce: 'Should diners only browse the menu, or also order and pay online?',
     content: 'Who will update menu prices and availability?',
@@ -40,7 +46,7 @@ const profiles: Profile[] = [
     acceptance: 'How should size, colour and stock choices work on mobile?',
   }],
   [/\bgym\b|fitness|জিম/i, {
-    scope: 'Should members only view class times, or should they also be able to book classes?',
+    scope: 'Which gym services and trainer details should members see?',
     pages: 'Which pages should show class schedules, trainers and membership options?',
     commerce: 'Should members only view classes, or also book classes, register for memberships or pay online?',
     acceptance: 'How should members find opening hours and filter classes by day or trainer?',
