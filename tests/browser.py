@@ -120,6 +120,18 @@ try:
 
         try:
             page.goto(base)
+            expect(page.locator(".glass-render")).to_be_visible()
+            click("Try an example")
+            page.wait_for_function("Number(getComputedStyle(document.querySelector('.sw-day')).opacity) > 0.95")
+            click("Review the brief")
+            say("Online payments")
+            click("Preview the change")
+            say("Revised quote · ₹35,000")
+            click("Approve sample")
+            say("Sample approved")
+            click("Replay")
+            expect(btn("Review the brief")).to_be_visible()
+            page.evaluate("window.scrollTo(0, 0)")
             register_owner(page, check_login=True)
             if recording:
                 session = page.context.storage_state()
@@ -288,6 +300,35 @@ try:
             say("Start a new brief")
             assert page.locator("#message").input_value() == ""
             assert not errors, errors
+            # Reproduce a provider cooldown returned by the async job, then a
+            # failed retry. Use the signed-in test context without live API keys.
+            limited_context = browser.new_context(storage_state=page.context.storage_state())
+            limited = limited_context.new_page()
+            limited.set_viewport_size({"width": 385, "height": 830})
+            limited.route("**/health", lambda route: route.fulfill(json={"mode":"live","live_ready":True}))
+            limited.route("**/v1/analyze", lambda route: route.fulfill(
+                status=202, json={"job_id":"b"*32,"status":"queued"}))
+            limited.route("**/v1/jobs/*", lambda route: route.fulfill(
+                status=429, headers={"X-Job-Complete":"1","Retry-After":"2"},
+                json={"message":"AI is busy."}))
+            limited.goto(base)
+            expect(limited.locator(".mode").first).to_contain_text("Gemini live")
+            limited.locator("#message").fill(
+                "Build a website like Amazon with all its features within two days. My budget is ₹500.")
+            limited.get_by_role("button", name="Analyse request", exact=True).click()
+            expect(limited.locator("body")).to_contain_text("Limited analysis")
+            expect(limited.locator("body")).to_contain_text("Feasibility risk")
+            expect(limited.locator("button.rowtitle").filter(has_text="Launch date")).to_contain_text("unclear", ignore_case=True)
+            expect(limited.locator("button.rowtitle").filter(has_text="Content owner")).to_contain_text("missing", ignore_case=True)
+            budget = limited.locator("button.rowtitle").filter(has_text="Budget")
+            budget.click()
+            expect(limited.locator(".decision.active")).to_contain_text("₹500")
+            limited.get_by_role("button", name="Confirm", exact=True).click()
+            limited.on("dialog", lambda dialog: dialog.accept())
+            limited.get_by_role("button", name="Retry analysis", exact=True).click()
+            expect(limited.locator("body")).to_contain_text("Retry failed")
+            expect(budget).to_contain_text("confirmed", ignore_case=True)
+            limited_context.close()
             print(
                 "PASS | browser journey, clipboard, history, conflict, manual, mobile, outage, refresh",
                 flush=True,

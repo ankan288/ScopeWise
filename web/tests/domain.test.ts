@@ -100,3 +100,24 @@ test('change totals include the reviewed baseline', async () => {
     /revised total INR 7000/,
   )
 })
+
+const order = {change: 'Add online payments', base: 25000, hours: 10, rate: 1000, currency: 'INR', days: 5}
+test('payment amendment retains ordering exclusion and shows proposed delivery date', () => {
+  const brief = formatBrief({...v3, orders:[order]}, 'Amendment')
+  assert.match(brief, /Original terms .*Exclude online ordering and payments/)
+  assert.match(brief, /Online ordering remains excluded/)
+  assert.match(brief, /20 February 2027/)
+  assert.match(brief, /Revised total INR 35000/)
+  assert.doesNotMatch(brief, /25,?000/)
+  assert.doesNotMatch(formatBrief(v3, 'Original'), /20 February/)
+})
+test('later unrelated changes retain earlier amendments without guessing ambiguous dates', () => {
+  const brief = formatBrief({...v3, orders:[order,{...order, change:'Add chat',days:0}]}, 'Change')
+  assert.match(brief, /Online ordering remains excluded/)
+  assert.match(brief, /20 February 2027/)
+  assert.match(formatBrief({...v3,orders:[{...order,days:0}]}, 'No delay'), /Delivery date unchanged/)
+  const decisions = v3.decisions.map((r: {field:string}) => r.field === 'deadline' ? {...r,value:'Target mid February'} : r)
+  const ambiguous = formatBrief({...v3,decisions,orders:[order]},'Date')
+  assert.match(ambiguous, /Please confirm the new delivery date/)
+  assert.doesNotMatch(ambiguous, /calendar days/)
+})

@@ -5,4 +5,4 @@ Allow: /how-it-works
 Disallow: /v1/
 Disallow: /health
 
-Sitemap: /sitemap.xml
+Sitemap: https://scopewise-pi.vercel.app/sitemap.xml

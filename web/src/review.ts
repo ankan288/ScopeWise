@@ -2,7 +2,7 @@ import { blank, type Key, type Row, type Change } from './domain'
 
 type Profile = [RegExp, Partial<Record<Key, string>>]
 const profiles: Profile[] = [
-  [/inventory management|warehouse system|desktop app|software for/i, {
+  [/inventory management|warehouse (?:system|app(?:lication)?)|desktop app|software for/i, {
     scope: 'Which users and workflows should the application support?',
     pages: 'Which screens, reports and access roles are required?',
     acceptance: 'Which workflows must pass before handover?',
@@ -29,7 +29,7 @@ const profiles: Profile[] = [
     content: 'Who will update menu prices and availability?',
     acceptance: 'How should a diner contact the restaurant from a phone?',
   }],
-  [/photograph|ফটোগ্রাফ/i, {
+  [/\b(?:photographer|photography|photo studio)\b|ফটোগ্রাফ/i, {
     pages: 'Which galleries and shoot packages should we include?',
     commerce: 'Should visitors book a shoot or pay a deposit online?',
     content: 'Who selects the images and confirms permission to publish them?',
@@ -49,7 +49,9 @@ const profiles: Profile[] = [
 ]
 
 export function intakeRows(text: string): Row[] {
-  const questions = profiles.find(([pattern]) => pattern.test(text))?.[1]
+  const questions = profiles.find(([pattern]) => pattern.test(text))?.[1] ?? {
+    scope: 'What business is this site for, who is the target audience, and which features do visitors need?',
+  }
   return prioritize(blank().map(row => ({ ...row, question: questions?.[row.field] ?? row.question })), text)
 }
 
@@ -66,14 +68,14 @@ export function reviewLabel(row: Row, change?: Change) {
 
 
 // Mirrors the exception to the API's commerce priority floor.
-const info = /\b(?:inventory management|warehouse system|desktop app|software for|informational|brochure|portfolio|opening hours|business hours|fitness classes|class schedule|visiting hours|contact details|display information)\b|খোলার সময়/i
+const info = /\b(?:inventory management|warehouse (?:system|app(?:lication)?)|desktop app|software for|informational|brochure|portfolio|opening hours|business hours|fitness classes|class schedule|visiting hours|contact details|display information)\b|খোলার সময়/i
 const transaction = /\b(?:orders?|ordering|pay|payments?|paid|checkout|cart|deposits?|book(?![\s-]+clubs?\b)|booking|bookings|shop|store|e-?commerce|subscriptions?|purchase|sell|buy|fees?|donations?|reservations?)\b|অর্ডার|পেমেন্ট|বুকিং|কেনা|বিক্রি/i
 
 export function prioritize(rows: Row[], text: string, changes: Change[] = []): Row[] {
   const secondary = info.test(text) && !transaction.test(text) && !changes.some(c => c.field === 'commerce')
   return rows.map(row => row.field !== 'commerce' ? row : {
     ...row,
-    question: secondary && row.status === 'missing' && /portfolio|informational|inventory management|warehouse system|desktop app/i.test(text)
+    question: secondary && row.status === 'missing' && /portfolio|informational|inventory management|warehouse (?:system|app(?:lication)?)|desktop app/i.test(text)
       ? 'Not applicable' : row.question === 'Not applicable' ? 'Should visitors place orders or pay online?' : row.question,
     priority: secondary && row.status === 'missing' ? 'medium' : 'high',
   })
@@ -101,7 +103,10 @@ export function scopeParts(change: Change): ScopePart[] {
       clauses.push(clause)
       const match = clause.match(/^(.+?\b(?:see|view|display|show|list)\s+)(.+?)(?:\s+and\s+)(.+?)[.!]?$/i)
       if (match && !/\b(?:can|must|should|book|pay|register|sign|download|buy|submit|view|see|show|display)\b/i.test(match[3])) {
-        for (const object of match.slice(2)) parts.push({label: match[1] + object, evidence})
+        const first = match[2].replace(/,$/, '')
+        const objects = [...(/\d/.test(first) ? [first] : first.split(/,\s+/)), match[3]]
+        if (objects.some(s => !s || /\b(?:should|must|can|book|pay|register|sign|download|buy|submit|view|see|show|display)\b/i.test(s))) return []
+        for (const object of objects) parts.push({label: match[1] + object, evidence})
       } else parts.push({label: clause, evidence})
     }
   }

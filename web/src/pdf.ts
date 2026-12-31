@@ -3,6 +3,7 @@ import {
   labels,
   noteText,
   quote,
+  reviewTerms,
   openQuestions,
   readinessScore,
   status,
@@ -84,20 +85,9 @@ export function exportBriefPdf(snapshot: Snapshot, title: string) {
   }
 
   const latestOrder = snapshot.orders?.at(-1)
-  const paymentAdded =
-    !!latestOrder &&
-    /\b(payment|payments|pay|checkout|deposit|ordering|upi)\b/i.test(
-      latestOrder.change,
-    ) &&
-    !/\b(no|exclude|without)\b/i.test(latestOrder.change)
-  const paymentText = paymentAdded
-    ? `Updated by Change Order: ${latestOrder.change}`
-    : values('commerce')
-  const deliveryText = latestOrder
-    ? [values('deadline'), `Revised total per Change Order: ${quote(latestOrder)}`]
-        .filter(Boolean)
-        .join(' ')
-    : values('deadline', 'budget')
+  const terms = reviewTerms(snapshot)
+  const paymentText = terms.commerce || values('commerce')
+  const deliveryText = [terms.deadline || values('deadline'), terms.budget || values('budget')].filter(Boolean).join(' ')
 
   if (latestOrder)
     addSection(
@@ -135,7 +125,7 @@ export function exportBriefPdf(snapshot: Snapshot, title: string) {
       const quoteText = d.evidence
         .map((e) => `[${e.source}] "${e.quote}"`)
         .join('  ')
-      const line = `${labels[d.field]} (${d.status}): ${quoteText}`
+      const line = `${labels[d.field]} (${terms[d.field] ? 'original evidence before changes' : d.status}): ${quoteText}`
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(9.5)
       doc.setTextColor(75, 85, 99)

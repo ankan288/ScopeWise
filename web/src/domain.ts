@@ -209,6 +209,56 @@ export function status(s: Snapshot) {
       ? 'For client review'
       : 'Draft · ' + s.blockers.length + ' open'
 }
+function shiftedDate(text: string, days: number) {
+  // Project dates are plain client text. Only project a single unambiguous date.
+  const dates = [...text.matchAll(/\b(\d{1,2}) (January|February|March|April|May|June|July|August|September|October|November|December) (\d{4})\b/gi)]
+  if (dates.length !== 1 || !/^(?:launch by |by |launch on |deliver by )?\d{1,2} [a-z]+ \d{4}\.?$/i.test(text.trim())) return ''
+  const [, day, month, year] = dates[0]
+  const date = new Date(Date.parse(day + ' ' + month + ' ' + year + ' UTC'))
+  if (date.getUTCDate() !== Number(day)) return ''
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'})
+}
+
+// Render the same terms on the client page, in individual decisions and in PDFs.
+// Keep original decisions and their evidence immutable for version history.
+export function reviewTerms(s: Snapshot): Partial<Record<Key, string>> {
+  const orders = s.orders || []
+  const latest = orders.at(-1)
+  if (!latest) return {}
+  const original = (key: Key) => s.decisions.find(r => r.field === key && r.status === 'confirmed')?.value || ''
+  const terms: Partial<Record<Key, string>> = {
+    budget: 'Revised total ' + latest.currency + ' ' + (latest.base + latest.hours * latest.rate) + '.',
+  }
+  const commerce = orders.filter(o => /\b(?:payments?|pay|checkout|deposits?|ordering|orders?|upi|cart)\b/i.test(o.change))
+  const payment = original('commerce')
+  if (commerce.length) {
+    const paymentsOnly = commerce.length === 1 &&
+      /^(?:add|enable|allow|include|accept) (?:online )?payments?[.!]?$/i.test(commerce[0].change.trim()) &&
+      /^(?:exclude|no) online ordering (?:and|or) (?:online )?payments?[.!]?$/i.test(payment.trim())
+    const changes = commerce.map(o => o.change.trim().replace(/([^.?!])$/, '$1.')).join(' ')
+    terms.commerce = [
+      payment && 'Original terms — ' + payment,
+      paymentsOnly ? 'Change order — Online payments are now included. Online ordering remains excluded.'
+        : 'Change order — ' + changes + ' Later changes take priority only where they differ. Other exclusions remain in effect.',
+    ].filter(Boolean).join(' ')
+  }
+  const deadline = original('deadline')
+  const days = orders.reduce((sum, order) => sum + order.days, 0)
+  if (days) {
+    const date = shiftedDate(deadline, days)
+    terms.deadline = [
+      deadline && 'Original delivery terms — ' + deadline,
+      'Added time — ' + days + (days === 1 ? ' day.' : ' days.'),
+      date && 'Proposed date using calendar days — ' + date + '.',
+      'Please confirm the new delivery date.',
+    ].filter(Boolean).join(' ')
+  } else if (deadline) {
+    terms.deadline = 'Delivery date unchanged. ' + deadline
+  }
+  return terms
+}
+
 export function formatBrief(s: Snapshot, title: string, unverified = false) {
   const values = (...fields: Key[]) =>
     fields
@@ -219,22 +269,10 @@ export function formatBrief(s: Snapshot, title: string, unverified = false) {
       )
       .filter(Boolean)
       .join(' ')
-  const payment = values('commerce')
   const latestOrder = s.orders?.at(-1)
-  const paymentAdded =
-    !!latestOrder &&
-    /\b(payment|payments|pay|checkout|deposit|ordering|upi)\b/i.test(
-      latestOrder.change,
-    ) &&
-    !/\b(no|exclude|without)\b/i.test(latestOrder.change)
-  const paymentText = paymentAdded
-    ? `Updated by Change Order: ${latestOrder.change}`
-    : payment
-  const deliveryText = latestOrder
-    ? [values('deadline'), `Revised total per Change Order: ${quote(latestOrder)}`]
-        .filter(Boolean)
-        .join(' ')
-    : values('deadline', 'budget')
+  const terms = reviewTerms(s)
+  const paymentText = terms.commerce || values('commerce')
+  const deliveryText = [terms.deadline || values('deadline'), terms.budget || values('budget')].filter(Boolean).join(' ')
   const lines = [
     title +
       ' | Version ' +

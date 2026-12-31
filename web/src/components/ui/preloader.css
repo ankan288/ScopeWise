@@ -8,8 +8,8 @@
   width: 100%;
   height: 100vh;
   height: 100dvh;
-  background: #fff;
-  color: #191930;
+  background: #F2FDFF;
+  color: #050F2A;
   isolation: isolate;
 }
 
@@ -26,7 +26,7 @@
   font-weight: 500;
   line-height: 1.2;
   text-align: center;
-  animation: scopewise-preloader-greeting 1s ease-out 0.2s both;
+  animation: scopewise-preloader-greeting 0.15s ease-out 0s both;
 }
 
 .scopewise-preloader__dot {
@@ -34,7 +34,7 @@
   flex-shrink: 0;
   width: 10px;
   height: 10px;
-  background: var(--violet, #6241db);
+  background: var(--violet, #254F98);
   border-radius: 50%;
 }
 
@@ -49,10 +49,10 @@
 
 /* Match the original easing, fade, hold and curved upward exit. */
 .scopewise-preloader--exiting {
-  animation: scopewise-preloader-exit 0.8s cubic-bezier(0.76, 0, 0.24, 1) 0.2s both;
+  animation: scopewise-preloader-exit 0.35s cubic-bezier(0.76, 0, 0.24, 1) 0s both;
 }
 .scopewise-preloader--exiting .scopewise-preloader__curve {
-  animation: scopewise-preloader-flatten 0.7s cubic-bezier(0.76, 0, 0.24, 1) 0.3s both;
+  animation: scopewise-preloader-flatten 0.35s cubic-bezier(0.76, 0, 0.24, 1) 0s both;
 }
 @keyframes scopewise-preloader-greeting {
   from { opacity: 0; }
