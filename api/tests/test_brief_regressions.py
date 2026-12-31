@@ -91,3 +91,22 @@ def test_typo_budget_does_not_fabricate_deadline():
     rows = review(quote + " Budgt 15000.", [row])
     assert "deadline" not in rows
     assert rows["budget"].status == "unclear" and "15000" in rows["budget"].question
+
+
+@pytest.mark.parametrize("field,source,proposal,expected", [
+    ("budget", "Budget ₹5,000.", "₹50,000", "unclear"),
+    ("budget", "Budget ₹5,000.", "USD 5000", "unclear"),
+    ("budget", "Budget ₹50k.", "INR 50,000", "pending_review"),
+    ("budget", "Budget ₹1.5 lakh.", "₹1,50,000", "pending_review"),
+    ("deadline", "Launch by 2027-02-29.", "2027-02-29", "unclear"),
+    ("deadline", "Launch by 2028-02-29.", "2028-02-29", "pending_review"),
+    ("deadline", "Launch by 2027-02-01.", "2027-03-01", "unclear"),
+])
+def test_numeric_claims_need_support(field, source, proposal, expected):
+    change = Change(field=field, value=proposal, status="pending_review",
+                    reason="Client request", evidence=[Evidence(source="m0", quote=source)])
+    result = review(source, [change])[field]
+    assert result.status == expected
+    assert result.evidence[0].quote == source
+    if expected == "unclear":
+        assert result.value is None and result.question

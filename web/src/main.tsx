@@ -78,7 +78,7 @@ function App() {
       return
     }
     const ctrl = new AbortController()
-    request('/v1/auth/me', ctrl.signal)
+    request('/v1/auth/me?optional=true', ctrl.signal)
       .then(res => {
         if (!ctrl.signal.aborted && res?.user) setAuthUser(res.user)
       })

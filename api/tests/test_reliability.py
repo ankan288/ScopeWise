@@ -226,3 +226,40 @@ def test_launcher_builds_after_edits_and_removals(tmp_path, monkeypatch):
     (tmp_path / "src/app.ts").unlink()
     launch(tmp_path)
     assert calls == ["ci", "run", "run", "run"]
+
+
+def test_guest_probe_does_not_grant_project_access():
+    guest = TestClient(main.app)
+    probe = guest.get("/v1/auth/me?optional=true")
+    assert probe.status_code == 200 and probe.json() == {"user": None}
+    assert probe.headers["cache-control"] == "no-store"
+    assert guest.get("/v1/auth/me").status_code == 401
+    assert guest.get("/v1/projects?optional=true").status_code == 401
+    register(guest, "guest@example.test")
+    assert guest.get("/v1/auth/me?optional=true").json() == guest.get("/v1/auth/me").json()
+
+
+def test_parallel_workspaces_keep_their_own_projects():
+    clients = [TestClient(main.app) for _ in range(6)]
+    for i, client in enumerate(clients):
+        register(client, f"editor{i}@example.test")
+    snap = fixture("v3-check.json")
+    snap.pop("request_id")
+    snap.update(ready=True, blockers=[])
+
+    def exercise(i):
+        client = clients[i]
+        project = f"project-workspace-{i}"
+        payload = {"id": project, "title": f"Test site {i}", "history": [snap]}
+        for _ in range(2):
+            response = client.post("/v1/projects", json=payload, headers={"Idempotency-Key": "shared-key"})
+            assert response.status_code == 200, response.text
+        for _ in range(5):
+            results = client.get("/v1/projects").json()["projects"]
+            assert [item["id"] for item in results] == [project]
+
+    with ThreadPoolExecutor(len(clients)) as pool:
+        list(pool.map(exercise, range(len(clients))))
+    for i, client in enumerate(clients):
+        other = (i + 1) % len(clients)
+        assert client.get(f"/v1/projects/project-workspace-{other}").status_code == 404

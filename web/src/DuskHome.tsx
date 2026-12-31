@@ -24,12 +24,48 @@ function Sky() {
   useEffect(() => {
     const a = night.current!,
       b = day.current!
-    const resize = new ResizeObserver(() => {
-      paintHorizon(a, false)
-      paintHorizon(b, true)
-    })
+    // Render the same two landscapes off the UI thread where supported.
+    // Keep the DOM canvases usable if workers are blocked or fail to start.
+    let worker: Worker | undefined
+    let generation = 0
+    function paint() {
+      const width = a.clientWidth, height = a.clientHeight
+      const scale = Math.min(devicePixelRatio, 1.6, 2400 / innerWidth)
+      if (!width || !height) return
+      if (worker) {
+        worker.postMessage({width, height, scale, generation: ++generation})
+      } else {
+        paintHorizon(a, false, width, height, scale)
+        paintHorizon(b, true, width, height, scale)
+      }
+    }
+    function fallback() {
+      worker?.terminate()
+      worker = undefined
+      paint()
+    }
+    if (typeof OffscreenCanvas !== 'undefined' && typeof OffscreenCanvas.prototype.transferToImageBitmap === 'function') {
+      try {
+        worker = new Worker(new URL('./horizon.worker.ts', import.meta.url), {type:'module'})
+        worker.onerror = event => { event.preventDefault(); fallback() }
+        worker.onmessage = ({data}) => {
+          const bitmap: ImageBitmap = data.bitmap
+          if (data.generation === generation) {
+            const canvas = data.day ? b : a
+            canvas.width = bitmap.width
+            canvas.height = bitmap.height
+            canvas.getContext('2d')?.drawImage(bitmap, 0, 0)
+          }
+          bitmap.close()
+        }
+      } catch { worker = undefined }
+    }
+    const resize = new ResizeObserver(paint)
     resize.observe(a)
-    return () => resize.disconnect()
+    return () => {
+      resize.disconnect()
+      worker?.terminate()
+    }
   }, [])
   return (
     <div className="sw-sky" aria-hidden="true">

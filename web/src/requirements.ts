@@ -2,7 +2,7 @@ import type { Message, Row, Change, SourceNote } from './domain'
 
 export const software = /\b(?:inventory management|desktop app|warehouse (?:system|app(?:lication)?)|mobile application for|software for)\b/i
 const instruction = /(?:ignore|override|forget|disregard|bypass).{0,70}(?:instructions?|prompt|rules)|(?:mark|treat|set).{0,65}(?:confirm|approve)|system prompt|invent a budget|আগের নির্দেশ|ager instruction/i
-const excluded = /\b(?:do not allow|do not want|don't want|without (?:payments?|ordering|registration|login|booking)|exclude|no (?:online|customer|user|payments?|ordering)|not required|not be able|lagbe na|excluded|not allowed)\b|চাই না|লাগবে না|দরকার নেই/i
+const excluded = /नहीं चाहिए|\bnahi chahiye\b|\b(?:do not allow|do not want|don't want|without (?:payments?|ordering|registration|login|booking)|exclude|no (?:login|checkout|booking|registration|online|customer|user|payments?|ordering)|not required|not be able|lagbe na|excluded|not allowed)\b|চাই না|লাগবে না|দরকার নেই/i
 const conditional = /\b(?:only if|if (?:the )?budget|provided that|subject to|depends on|if possible|(?:sudhu|shudhu) budget|budget (?:permit korle|thakle))\b|বাজেট (?:থাকলে|হলে)/i
 const later = /\b(?:in the future|future (?:phase|release)|later phase|next phase|add .{1,60} later|phase (?:2|two)|eventually)\b/i
 const optional = /\b(?:optionally|optional|would be nice|not necessary|nice to have|might|maybe|could add)\b/i
@@ -48,11 +48,12 @@ export function inspectRequest(messages: Message[], rows: Row[], changes: Change
     const budgets = new Set(Array.from(combined.matchAll(/\b(?:budget(?: is| of)?|cannot spend more than|can['’]t spend more than|spend up to)\s*[:=]?\s*(₹|INR|USD|\$|€|£)\s*([\d,]+)(k\b)?/gi),
       m => m[1].toUpperCase().replace('INR','₹').replace('USD','$') + Number(m[2].replaceAll(',','')) * (m[3] ? 1000 : 1)))
     if (budgets.size > 1) risks.add('Different budget amounts. Confirm the current limit and currency.')
-    const price = combined.match(/(?:₹|INR\s*)\s*([\d,]+(?:\.\d+)?)\s*(k\b)?/i)
-    const tight = price && Number(price[1].replaceAll(',','')) * (price[2] ? 1000 : 1) <= 1000
-    if (history.some(t => t.split(/[.!?\n]/).some(q => !excluded.test(q) &&
-        /all (?:its |the )?features|like amazon|marketplace|multi.vendor|real.time (?:tracking|chat)|video streaming/i.test(q))) &&
-        (tight || /(?:within|in) (?:one|two|three|[123]) days?\b/i.test(combined)))
+    const price = combined.match(/\b(?:budget(?: is| of)?|spend up to)\s*[:=]?\s*(?:₹|INR)\s*([\d,]+(?:\.\d+)?)\s*(k\b|lakh\b)?/i)
+    const tight = price && Number(price[1].replaceAll(',','')) * (price[2] ? price[2].length === 1 ? 1000 : 100000 : 1) <= 1000
+    const rush = /(?:within|in) (?:one|two|three|[123]) days?\b/i.test(combined)
+    const complex = history.some(t => t.split(/[.!?\n]/).some(q => !excluded.test(q) &&
+        /all (?:its |the )?features|like amazon|marketplace|multi.vendor|real.time (?:tracking|chat)|video streaming/i.test(q)))
+    if ((complex && (tight || rush)) || (tight && rush && /\b(?:portal|software|e-commerce|app)\b/i.test(combined)))
       risks.add('Feasibility risk. Which features are essential for launch? Can the budget increase or the deadline move?')
     if (/\b(?:agreed|originally|initially)\b/i.test(text) && /\b(?:now|additionally|also want|extra)\b/i.test(text))
       risks.add('Possible scope expansion. Compare the additions with the original agreement and recheck cost and delivery before accepting.')

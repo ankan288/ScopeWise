@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { request, jobTimeout } from '../src/api'
+import { request, jobTimeout, retrySeconds } from '../src/api'
 
 test('An interrupted analysis reuses the request and then reconnects by job ID', async t => {
   const signal = new AbortController().signal
@@ -53,4 +53,13 @@ test('Expired queued jobs allow a fresh analysis and auth errors stay visible', 
   await assert.rejects(run,{code:503})
   await assert.rejects(run,{code:401})
   assert.notEqual(keys[0],keys[1])
+})
+
+test('Retry time supports seconds and HTTP dates including a past deadline',()=>{
+  const now=Date.UTC(2026,11,31,12)
+  assert.equal(retrySeconds('828'),828)
+  assert.equal(retrySeconds(new Date(now+123000).toUTCString(),now),123)
+  assert.equal(retrySeconds(new Date(now-3000).toUTCString(),now),1)
+  assert.equal(retrySeconds('broken'),60)
+  assert.equal(retrySeconds(null),60)
 })
