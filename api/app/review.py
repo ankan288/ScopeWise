@@ -9,8 +9,15 @@ ORDER = r"(?:online\s+)?(?:order(?:ing|s)?\b|অর্ডার)"
 PAY = r"(?:online\s+)?(?:payment[s]?\b|pay online|পেমেন্ট)"
 NEG = r"(?:no (?:need (?:for |to )?)?|(?:do not|don't|don’t) (?:need|want|allow|support) |without )"
 END = r"\s+(?:(?:is |are )?(?:not (?:needed|required|necessary))|lagbe na|chai na|dorkar nei|লাগবে না|চাই না|প্রয়োজন নেই|দরকার নেই)"
-NO_ORDER = rf"{NEG}{ORDER}|{ORDER}{END}"
-NO_PAY = rf"{NEG}{PAY}|{PAY}{END}|{NEG}{ORDER}\s+(?:or|and)\s+{PAY}"
+# A single trailing negation can apply to both Bengali nouns.
+JOINT_NEG = rf"(?:অনলাইন\s+)?(?:অর্ডার\s+(?:বা|ও|এবং|অথবা)\s+(?:অনলাইন\s+)?পেমেন্ট|পেমেন্ট\s+(?:বা|ও|এবং|অথবা)\s+(?:অনলাইন\s+)?অর্ডার){END}"
+CONDITION = r"only if|if (?:the )?budget|provided that|depends on|subject to|(?:sudhu|shudhu) budget|budget (?:permit korle|thakle)|বাজেট (?:থাকলে|হলে)"
+MEDIA = r"(?:subscriptions?|(?:offline |video )?downloads?)"
+MEDIA_PAIR = rf"{MEDIA}(?:\s+(?:and|or)\s+{MEDIA})?"
+MEDIA_EXCLUSION = rf"\b(?:(?:no|without|exclude|do not include) {MEDIA_PAIR}|{MEDIA_PAIR} (?:are|is) (?:excluded|not allowed|not required))\b"
+UNSET = r"\b(?:no (?:budget or )?(?:delivery date|launch date|deadline) (?:has been|is) (?:set|agreed)|(?:deadline|delivery date|launch date) (?:is )?(?:not (?:yet )?set|undecided|tbd))\b"
+NO_ORDER = rf"{JOINT_NEG}|{NEG}{ORDER}|{ORDER}{END}"
+NO_PAY = rf"{JOINT_NEG}|{NEG}{PAY}|{PAY}{END}|{NEG}{ORDER}\s+(?:or|and)\s+{PAY}"
 YES_ORDER = r"(?:can|should|must|allow|enable|able to|want to|need to)\s+(?:(?:be able to|customers to|users to)\s+)?order\b|(?:need|enable|allow) online ordering|order (?:and pay )?online\b|order korte parbe|অর্ডার করতে পারবে"
 YES_PAY = r"pay online|payments? (?:are |is )?required|পেমেন্ট করতে পারবে"
 FEATURE = r"appointment (?:enquiry |inquiry |booking |request )?form|অ্যাপয়েন্টমেন্ট ফর্ম|(?:menu|মেনু|ঠিকানা|address|contact (?:number|no\.?)|phone number|ফোন নম্বর|যোগাযোগ নম্বর|ফোন নাম্বার)"
@@ -18,8 +25,8 @@ REFERENCE = r"(?:like|similar to|reference(?: is)?|inspired by|মতো|moto)\s
 TECH = r"\b(?:null|claim|catalog(?:ue)?|schema|verdict|json|unsupported|field|candidate|pass [ab])\b"
 TOPICS = {
     "commerce": r"order|pay|checkout|cart|deposit|অর্ডার|পেমেন্ট|টাকা দে",
-    "deadline": VAGUE + r"|date|launch|deadline|week|month|day|quick|soon|deliver|সময়|তারিখ|দিন|সপ্তাহ|মাস|shomoy|din|\d",
-    "budget": r"budget|cost|price|quote|taka|rupee|inr|বাজেট|টাকা|দাম|[₹$৳]|\d",
+    "deadline": VAGUE + r"|\b(?:dates?|launch|deadlines?|timelines?|weeks?|months?|days?|quickly|quick|soon|deliver\w*|today|tomorrow|before|within)\b|\bby\s+\d|\b(?:19|20)\d{2}\b|\d[/-]\d|সময়|তারিখ|দিন|সপ্তাহ|মাস|shomoy|\bdin\b",
+    "budget": r"budge?t|cost|price|quote|taka|rupee|\b(?:inr|usd|eur|gbp|bdt)\b|বাজেট|টাকা|দাম|[₹$৳€£]|\b\d+(?:[.,]\d+)?[kK]\b",
     "pages": r"page|home|about|contact|পেজ|পৃষ্ঠা|হোম|যোগাযোগ",
     "style": REFERENCE + r"|look|style|design|reference|colour|color|brand|theme|ডিজাইন|রং",
     "content": r"supply|provide|content|text|photos?|images?|copy|দেব|দিব|ছবি|কনটেন্ট|debo|dibo",
@@ -168,22 +175,47 @@ def reconcile(output, source, latest, previous):
         quote = passage(NO_PAY)
         if quote and find("at launch", quote):
             suggest("commerce", [quote], "The exclusion applies at launch.", value=quote)
-    elif not conflict and not no_order and not no_pay:
-        booking = passage(r"\bbooking\b.*(?:only if|if the budget|provided that|depends on)")
+
+    # A booking condition and a payment exclusion may coexist in the same brief.
+    booking = passage(rf"(?:\bbooking\b|বুকিং).*(?:{CONDITION})|(?:{CONDITION}).*(?:\bbooking\b|বুকিং)")
+    media = find(MEDIA_EXCLUSION, text)
+    commerce = rows.get("commerce")
+    if booking and find(r"\b(?:no|without|exclude|do not want) (?:table |online )?booking\b", booking):
+        booking = None
+    if not conflict and not (commerce and commerce.status == "disputed"):
         if booking:
-            suggest("commerce", [booking], "Booking depends on a condition.",
-                    "What budget or approval would allow booking?")
+            facts = [m[0] for m in (no_order, no_pay) if m]
+            restriction = "No online orders or payments. " if no_order and no_pay else (
+                "No online payments. " if no_pay else "No online orders. " if no_order else "")
+            suggest("commerce", facts + [booking], restriction + "Booking depends on a condition.",
+                    restriction + "What budget or approval would allow booking?")
+        elif media and not (no_order or no_pay or excluded or yes_pay or yes_order):
+            suggest("commerce", [media[0]], "The client explicitly excludes these features.",
+                    value=media[0])
+
 
     fixed = find(r"\bwithin (?:\d+|one|two|three|four|five|six|seven) (?:days?|weeks?|months?)\b", text)
     flexible = find(r"\b(?:deadline|timeline) (?:is )?flexible\b", text)
     if fixed and flexible:
         suggest("deadline", [fixed[0], flexible[0]], "The timing instructions disagree.",
                 "Who decides the launch date, and is the stated duration binding?", dispute=True)
+    elif fixed and find(r"\b(?:one|two|three|[123]) days?\b", fixed[0]) and find(
+        r"all (?:its |the )?features|like amazon|marketplace|multi.vendor|real.time (?:tracking|chat)|video streaming", text
+    ):
+        suggest("deadline", [fixed[0]], "The requested scope may not fit this short delivery window.",
+                "Can the deadline move? Which features must launch first, and can the budget increase?")
     elif fixed and not find(r"\b20\d\d\b", text):
         suggest("deadline", [fixed[0]], "The duration is known but its starting date is open.",
                 f"From which date should we count {fixed[0]}?")
 
-    amount = find(r"\bbudget(?: is| of)?\s*[:=]?\s*\d[\d,]*[kK]?\b", text)
+    unset = find(UNSET, text)
+    if unset and not fixed and not find(r"\b(?:launch|deliver|due) (?:on |by )?\d", text) and (
+        "deadline" not in rows or rows["deadline"].status != "disputed"
+    ):
+        suggest("deadline", [unset[0]], "The client has not agreed a date.",
+                "When should delivery take place, or is the schedule explicitly flexible?")
+
+    amount = find(r"\bbudge?t(?: is| of)?\s*[:=]?\s*\d[\d,]*[kK]?\b", text)
     if amount and not find(r"₹|৳|\$|€|£|\b(?:inr|usd|eur|gbp|bdt|rupees|taka)\b", text):
         suggest("budget", [amount[0]], "The amount is stated without a currency.",
                 f"Which currency applies to “{amount[0][:160]}”?")
@@ -192,10 +224,16 @@ def reconcile(output, source, latest, previous):
         if uncertain:
             suggest("budget", [uncertain], "No maximum is stated.", "What amount and currency should we stay within?")
 
-    ref_name = find(r"(?:like|similar to|inspired by) (?:Netflix|Nike)(?:['’]s)?\b", text)
+    ref_name = find(r"(?:(?:like|similar to|inspired by) (?:Netflix|Nike)|Netflix[- ]style)(?:['’]s)?\b", text)
     if ref_name and not find(r"(?:not|avoid|don't)\s*$", text[:ref_name.start()]):
-        suggest("style", [ref_name[0]], "A reference leaves the specific choices open.",
-                "Which elements should we use, such as layout, colours or navigation?")
+        layout = find(rf"{re.escape(ref_name[0])}\s+layout only\b", text)
+        if layout:
+            suggest("style", [layout[0]], "The reference applies only to layout.", value=layout[0])
+        else:
+            suggest("style", [ref_name[0]], "A reference leaves the specific choices open.",
+                    "Which Netflix features do you need at launch, such as video playback, search or watch progress?"
+                    if find("Netflix", ref_name[0]) else
+                    "Which elements should we use, such as layout, colours or navigation?")
     mobile = passage(r"must (?:work|display|function).*mobile|must be mobile.responsive")
     if mobile and "acceptance" not in rows:
         suggest("acceptance", [mobile], "Mobile support is required. Define the devices and tasks to check.",
@@ -207,7 +245,7 @@ def reconcile(output, source, latest, previous):
         if not find(r"\b(?:if|optional|maybe|later|future|no|not|without|budget|deadline)\b", quantity):
             suggest("scope", [quantity], "The requested catalogue size affects delivery.", value=quantity)
 
-    qualified = r"\b(?:optional(?:ly)?|would be nice|only if|if (?:the )?budget|provided that|subject to|in the future|next phase|phase (?:2|two)|not necessary|might need|nice to have)\b"
+    qualified = rf"\b(?:optional(?:ly)?|would be nice|{CONDITION}|in the future|next phase|phase (?:2|two)|not necessary|might need|nice to have)\b"
 
     # A qualified feature cannot be proposed as an unconditional page or order.
     for key in ("pages", "commerce"):
@@ -249,10 +287,37 @@ def reconcile(output, source, latest, previous):
                         "Which features are required at launch and which can wait?")
                 break
 
+    joint = find(JOINT_NEG, text)
+    if booking:
+        for key in ("scope", "pages"):
+            candidate = rows.get(key)
+            if candidate and candidate.value and find(r"\bbookings?\b|বুকিং", candidate.value):
+                suggest(key, [booking], "Booking is conditional, not agreed launch work.",
+                        "Should booking be quoted separately if the condition is met?")
+    if joint:
+        for key in ("scope", "pages"):
+            candidate = rows.get(key)
+            value = candidate.value if candidate else None
+            if value and find(r"\b(?:ordering|orders?|payments?|checkout)\b|অর্ডার|পেমেন্ট", value) and not find(
+                rf"{NO_ORDER}|{NO_PAY}|\bexcluded\b", value
+            ):
+                suggest(key, [joint[0]], "The proposed features may conflict with the exclusion.",
+                        "Which features should remain without online orders or payments?")
+
+    if media:
+        for key in ("scope", "pages"):
+            candidate = rows.get(key)
+            if not candidate or not candidate.value:
+                continue
+            if any(find(rf"\b{term}s?\b", candidate.value) and find(rf"\b{term}s?\b", media[0])
+                   for term in ("subscription", "download")) and not find(MEDIA_EXCLUSION, candidate.value):
+                suggest(key, [media[0]], "The proposal may include an excluded feature.",
+                        "Which features should remain after applying these exclusions?")
+
     for key, row in list(rows.items()):
-        if key not in corrections and key in TOPICS and not previous:
+        if key not in corrections and key in TOPICS and key not in previous:
             quoted = " ".join(e.quote for e in row.evidence)
-            if row.status == "unclear" and not find(TOPICS[key], quoted) and not find(TOPICS[key], text):
+            if row.status == "unclear" and not find(TOPICS[key], quoted):
                 del rows[key]
                 continue
         if row.status == "pending_review" and (
@@ -265,6 +330,12 @@ def reconcile(output, source, latest, previous):
                 "disputed": "These instructions disagree. Ask the client which one applies.",
                 "unclear": "The client mentioned this but more detail is needed.",
             }[row.status]
+        if row.status == "pending_review":
+            evidence = " ".join(e.quote for e in row.evidence)
+            if key == "scope" and find(r"\b(?:warehouse|desktop) app(?:lication)?\b|inventory management", evidence):
+                row.reason = "The client specifies what the application must do."
+            if key == "commerce" and find(r"\bno online store\b", evidence):
+                row.reason = "The client excludes an online store."
         if row.question and find(TECH, row.question):
             row.question = None
     output.changes = list(rows.values())
