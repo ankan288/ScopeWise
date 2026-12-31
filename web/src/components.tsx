@@ -156,19 +156,20 @@ export function Entry({
             }}
           >
             <Croissant />
-            {reply ? 'Load next reply' : 'Load bakery example'}
+            {reply ? 'Load next reply' : 'Load example'}
           </button>
         )}
       </div>
-      <label htmlFor="message" className="sub">
-        {reply
-          ? 'Add the next message to your conversation.'
-          : 'Paste a website request from an email, chat, or meeting.'}
-      </label>
+      {reply && (
+        <label htmlFor="message" className="sub">
+          Add the next message to your conversation.
+        </label>
+      )}
       <div className="entrybox">
         <textarea
           ref={ref}
           id="message"
+          aria-label={reply ? undefined : 'Client request'}
           disabled={busy}
           placeholder={
             reply
@@ -215,10 +216,8 @@ export function Entry({
         <div className="flex gap-2 items-start small">
           <ShieldCheck className="shrink-0" />{' '}
           <span>
-            Use fictional data only.{' '}
-            {live
-              ? 'Live analysis sends text to Gemini and may use a configured fallback provider.'
-              : 'Saved versions stay on the server.'}
+            Use fictional data only.
+            {live && ' AI providers process your message.'}
           </span>
         </div>
         <button
@@ -245,7 +244,7 @@ export function Entry({
       </div>
       {live && (
         <p className="small mt-3">
-          Saved versions stay on the server. Refreshing discards unsaved edits.
+          Unsaved edits are lost on refresh.
         </p>
       )}
       {(reply || live || busy) && (

@@ -152,7 +152,8 @@ try:
             if not recording:
                 click("Analyse request")
                 say("Enter a message or load the bakery example.")
-            click("Load bakery example")
+            assert page.get_by_role("textbox", name="Client request", exact=True).is_visible()
+            click("Load example")
             caption("Start with a bakery website request")
             review(1, ["Confirm", "Keep open", "Keep open", "Keep open"], 5)
             snap("03-questions")
@@ -292,7 +293,7 @@ try:
                       JSON.stringify({...req,changes:[],warnings:[]}))));
                 }
             }""")
-            click("Load bakery example")
+            click("Load example")
             click("Analyse request")
             page.wait_for_function("typeof window.finishLate==='function'")
             click("Reset")
