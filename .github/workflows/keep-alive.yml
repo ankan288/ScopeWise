@@ -1,0 +1,27 @@
+name: Keep Render alive
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keep-render-alive
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    if: vars.RENDER_ORIGIN != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Ping Render /health
+        env:
+          RENDER_ORIGIN: ${{ vars.RENDER_ORIGIN }}
+        run: |
+          url="${RENDER_ORIGIN%/}/health"
+          echo "Pinging $url"
+          curl --fail --silent --show-error --max-time 25 "$url"
+          echo ""
