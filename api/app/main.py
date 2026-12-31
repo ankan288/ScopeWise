@@ -159,6 +159,13 @@ async def protect(request: Request, call_next):
             "X-Frame-Options": "DENY",
         }
     )
+    if (
+        request.url.scheme == "https"
+        or request.headers.get("x-forwarded-proto", "") == "https"
+    ):
+        response.headers["Strict-Transport-Security"] = (
+            "max-age=31536000; includeSubDomains"
+        )
     return response
 
 

@@ -32,6 +32,9 @@ def test_private_files(monkeypatch, tmp_path):
     assert owner.get(path).json()["enabled"] is False
     assert owner.post(path, json=payload).status_code == 503
     monkeypatch.setenv("FEATURE_UPLOADS", "true")
+    # Reject mismatched magic bytes (e.g., executable bytes disguised as .pdf).
+    spoofed = dict(filename="fake.pdf", content=base64.b64encode(b"MZ\x90\x00not-a-pdf").decode())
+    assert owner.post(path, json=spoofed).status_code == 422
     with Stubber(s3) as stub:
         for delete_project in (False,True):
             stub.add_response("put_object",{},dict(Bucket="testvalue",Key=ANY,Body=b"sample",ContentType="application/octet-stream"))

@@ -20,6 +20,27 @@ SETTINGS = ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUC
 TYPES = {"docx","pdf","txt","eml","png","jpg","jpeg","wav","mp3","ogg"}
 
 
+def valid_magic_bytes(ext: str, raw: bytes) -> bool:
+    """Verify file header bytes match the declared extension."""
+    if ext == "pdf":
+        return raw.startswith(b"%PDF-")
+    if ext == "png":
+        return raw.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext in ("jpg", "jpeg"):
+        return raw.startswith(b"\xff\xd8\xff")
+    if ext == "docx":
+        return raw.startswith((b"PK\x03\x04", b"PK\x05\x06"))
+    if ext == "wav":
+        return len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE"
+    if ext == "mp3":
+        return raw.startswith(b"ID3") or (len(raw) >= 2 and raw[0] == 0xFF and (raw[1] & 0xE0) == 0xE0)
+    if ext == "ogg":
+        return raw.startswith(b"OggS")
+    if ext in ("txt", "eml"):
+        return b"\x00" not in raw[:8192]
+    return False
+
+
 class Attachment(Model):
     filename: str = Field(min_length=1, max_length=180, pattern=r"^[^/\\\x00-\x1f]+$")
     content: str = Field(min_length=1, max_length=5592408)
@@ -76,7 +97,8 @@ def upload(project_id: str, data: Attachment, request: Request):
         raw = base64.b64decode(data.content, validate=True)
     except binascii.Error:
         raise HTTPException(422, "Invalid encoding") from None
-    if not raw or len(raw)>4194304 or data.filename.rpartition(".")[2].lower() not in TYPES:
+    ext = data.filename.rpartition(".")[2].lower()
+    if not raw or len(raw) > 4194304 or ext not in TYPES or not valid_magic_bytes(ext, raw):
         raise HTTPException(422, "Unsupported file or file exceeds 4 MiB")
     file_id = secrets.token_hex(16)
     s3 = client()

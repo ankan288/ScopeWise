@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { AuthUser } from './AuthPages'
 import { request } from './api'
-import { PUBLIC_PATHS, publicPageFromPath, shouldPlayLandingPreloader, type PublicPage } from './publicRoutes'
+import { PUBLIC_PATHS, isUnknownPublicPath, publicPageFromPath, shouldPlayLandingPreloader, type PublicPage } from './publicRoutes'
 import { PageLoadBoundary, PageLoading } from './PageLoading'
 import Preloader from '@/components/ui/preloader'
 import '@fontsource-variable/dm-sans/index.css'
@@ -20,6 +20,7 @@ function App() {
   const [authUser, setAuthUser] = useState<AuthUser | null>(null)
   const [authChecking, setAuthChecking] = useState(true)
   const [publicPage, setPublicPage] = useState<PublicPage>(() => publicPageFromPath(window.location.pathname))
+  const [notFound, setNotFound] = useState<boolean>(() => isUnknownPublicPath(window.location.pathname))
   const [portalToken, setPortalToken] = useState<string | null>(() => new URLSearchParams(window.location.search).get('portal'))
   // Keep the greeting at app level so it never replays on internal navigation.
   const [showPreloader, setShowPreloader] = useState(() => shouldPlayLandingPreloader(window.location.pathname, window.location.search))
@@ -27,6 +28,7 @@ function App() {
 
   function navigatePublic(page: PublicPage, replace = false) {
     setShowPreloader(false)
+    setNotFound(false)
     const path = PUBLIC_PATHS[page]
     if (window.location.pathname !== path || window.location.search || window.location.hash) {
       if (replace) window.history.replaceState(null, '', path)
@@ -39,6 +41,7 @@ function App() {
   useEffect(() => {
     const onPopState = () => {
       setShowPreloader(false)
+      setNotFound(isUnknownPublicPath(window.location.pathname))
       setPublicPage(publicPageFromPath(window.location.pathname))
       window.scrollTo(0, 0)
     }
@@ -101,6 +104,30 @@ function App() {
   if (portalToken || authUser) {
     return <Workspace authUser={authUser} portalToken={portalToken} setPortalToken={setPortalToken}
       onLogout={() => { setAuthUser(null); navigatePublic('landing', true) }} />
+  }
+  if (notFound) {
+    return (
+      <div className="auth-shell">
+        <div className="auth-topbar containerx between">
+          <div className="logo">
+            <img src="/mark.svg" alt="" />
+            Scope<span>Wise</span>
+          </div>
+        </div>
+        <main className="auth-main">
+          <section className="card auth-card" style={{ textAlign: 'center' }} aria-label="Page not found">
+            <span className="auth-badge">404</span>
+            <h1 style={{ fontFamily: 'var(--title)', margin: '8px 0' }}>Page not found</h1>
+            <p className="sub" style={{ marginBottom: 22 }}>
+              The page you requested does not exist or may have moved.
+            </p>
+            <button type="button" className="primary auth-submit" onClick={() => navigatePublic('landing')}>
+              Back to home
+            </button>
+          </section>
+        </main>
+      </div>
+    )
   }
   if (publicPage === 'login') {
     return <LoginPage onSuccess={handleAuthSuccess} onSwitch={() => navigatePublic('register')} onBackHome={() => navigatePublic('landing')} />

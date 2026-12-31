@@ -136,8 +136,15 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const [inviteStatus,setInviteStatus] = useState('')
   const [mode, setMode] = useState<Mode>('loading')
   const [history, setHistory] = useState<Snapshot[]>([])
+  const draftKey = `scopewise.draft.${authUser?.id || 'local'}`
   const [stage, setStage] = useState<Stage | null>(null)
-  const [text, setText] = useState('')
+  const [text, setText] = useState(() => {
+    try {
+      return localStorage.getItem(draftKey) || ''
+    } catch {
+      return ''
+    }
+  })
   const [reply, setReply] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -479,11 +486,26 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     setBusy(false)
     setError('')
   }
+  useEffect(() => {
+    if (stage || reply || history.length) return
+    try {
+      if (text) localStorage.setItem(draftKey, text)
+      else localStorage.removeItem(draftKey)
+    } catch {
+      // Ignore storage errors in restricted environments.
+    }
+  }, [draftKey, history.length, reply, stage, text])
+
   function discard() {
     cancel()
     setStage(null)
     setEditor(null)
     setText('')
+    try {
+      localStorage.removeItem(draftKey)
+    } catch {
+      // Ignore storage errors.
+    }
     setReply(false)
     setModal(null)
     goTop()

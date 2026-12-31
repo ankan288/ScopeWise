@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { PUBLIC_PATHS, publicPageFromPath, shouldPlayLandingPreloader } from '../src/publicRoutes'
+import { PUBLIC_PATHS, isUnknownPublicPath, publicPageFromPath, shouldPlayLandingPreloader } from '../src/publicRoutes'
 
 test('each public page has a distinct, refreshable pathname', () => {
   const seen = new Set<string>()
@@ -17,6 +17,9 @@ test('unrecognized and legacy root routes preserve the landing fallback', () => 
   assert.equal(publicPageFromPath(''), 'landing')
   assert.equal(publicPageFromPath('/unknown'), 'landing')
   assert.equal(publicPageFromPath('/features/extra'), 'landing')
+  assert.equal(isUnknownPublicPath('/unknown'), true)
+  assert.equal(isUnknownPublicPath('/features'), false)
+  assert.equal(isUnknownPublicPath('/'), false)
 })
 
 test('greeting starts only on initial landing loads, not direct inner routes or client portals', () => {
