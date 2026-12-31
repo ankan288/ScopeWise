@@ -166,7 +166,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const [modal, setModal] = useState<Modal>(null)
   const [view, setView] = useState<View>('questions')
   const [previous, setPrevious] = useState(0)
-  const [active, setActive] = useState<Key>('scope')
+  const [active, setActive] = useState<Key | null>('scope')
   const [editor, setEditor] = useState<Key | null>(null)
   const [skip, setSkip] = useState<Key[]>([])
   const [waitUntil, setWait] = useState(0)
@@ -1736,7 +1736,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                         className="rowtitle"
                         aria-expanded={open}
                         aria-controls={open ? "decision-" + r.field : undefined}
-                        onClick={() => setActive(r.field)}
+                        onClick={() => setActive(current => current === r.field ? null : r.field)}
                       >
                         <span>{application && r.field === 'scope' ? 'Application scope' : application && r.field === 'pages' ? 'Screens and workflows' : labels[r.field]}</span>
                         <span className={'chip ' + (c ? 'pending' : r.status)}>
