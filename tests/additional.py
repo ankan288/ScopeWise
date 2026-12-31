@@ -298,6 +298,8 @@ try:
             assert page.evaluate("document.documentElement.scrollWidth<=360")
             page.set_viewport_size({"width": 1440, "height": 940})
             page.reload()
+            # A saved message must not return as a draft and block Open.
+            expect(page.locator("#message")).to_have_value("")
             click("Projects")
             page.get_by_label("Search projects or clients").fill("no-match-123")
             click("Clear search and filters")

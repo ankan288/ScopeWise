@@ -769,6 +769,15 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
         ]
         const saved = await persistProject(nextHistory, signal)
         if (signal.aborted) return
+        // Clear only the draft we just saved, leaving newer edits in other tabs intact.
+        if (!history.length) {
+          try {
+            if (localStorage.getItem(draftKey) === stage.messages[0]?.text)
+              localStorage.removeItem(draftKey)
+          } catch {
+            // Storage can be unavailable in restricted browsers.
+          }
+        }
         setHistory(saved)
         notify('Version ' + version + ' saved')
         setFeedback(null)
