@@ -133,8 +133,30 @@ class Observe:
                 await send(message)
 
             try:
-                async with asyncio.timeout(timeout_seconds(path)) as deadline:
-                    await self.app(scope, receive, forward)
+                if hasattr(asyncio, "timeout"):
+                    async with asyncio.timeout(timeout_seconds(path)) as deadline:
+                        await self.app(scope, receive, forward)
+                else:
+                    class _Deadline:
+                        def __init__(self, task):
+                            self._task = task
+                            self._timer = asyncio.get_running_loop().call_later(
+                                timeout_seconds(path), self._task.cancel
+                            )
+                        def reschedule(self, when):
+                            if when is None:
+                                self._timer.cancel()
+
+                    app_task = asyncio.ensure_future(self.app(scope, receive, forward))
+                    deadline = _Deadline(app_task)
+                    try:
+                        await app_task
+                    except asyncio.CancelledError:
+                        if not started:
+                            raise TimeoutError()
+                        raise
+                    finally:
+                        deadline.reschedule(None)
             except Exception as exc:
                 reason = type(exc).__name__
                 if started:
