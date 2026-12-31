@@ -43,6 +43,7 @@ import {
   X,
   Download,
   FolderKanban,
+  UserCircle,
   GitCompare,
   ExternalLink,
   ShieldAlert,
@@ -98,6 +99,7 @@ type Modal =
   | 'conflict'
   | 'portal'
   | 'project_info'
+  | 'profile'
   | null
 const modeNames = {
   fixture: 'Demo mode',
@@ -139,6 +141,12 @@ type WorkspaceProps = {
 export default function Workspace({ authUser, portalToken, setPortalToken, onLogout }: WorkspaceProps) {
   const [invitations,setInvitations] = useState(false)
   const [inviteStatus,setInviteStatus] = useState('')
+  const [pwCurrent, setPwCurrent] = useState('')
+  const [pwNext, setPwNext] = useState('')
+  const [pwConfirm, setPwConfirm] = useState('')
+  const [pwBusy, setPwBusy] = useState(false)
+  const [pwError, setPwError] = useState('')
+  const [pwSuccess, setPwSuccess] = useState('')
   const [mode, setMode] = useState<Mode>('loading')
   const [history, setHistory] = useState<Snapshot[]>([])
   const draftKey = `scopewise.draft.${authUser?.id || 'local'}`
@@ -991,9 +999,22 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
             )}
             {authUser && !portalToken && (
               <>
-                <span className="user-pill" title={authUser.email}>
-                  {authUser.full_name}
-                </span>
+                <button
+                  className="headbtn"
+                  onClick={() => {
+                    setPwCurrent('')
+                    setPwNext('')
+                    setPwConfirm('')
+                    setPwError('')
+                    setPwSuccess('')
+                    setModal('profile')
+                  }}
+                  title={authUser.email}
+                  aria-label="Profile"
+                >
+                  <UserCircle />
+                  <span>{authUser.full_name}</span>
+                </button>
                 <button
                   className="headbtn"
                   onClick={logout}
@@ -2284,16 +2305,18 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                 ? 'Record external approval?'
                 : modal === 'portal'
                   ? 'Client approval portal'
-                  : modal === 'project_info'
-                    ? 'Project & client details'
-                    : modal === 'reset'
-                      ? 'Reset this session?'
-                      : modal === 'conflict'
-                        ? 'Keep the previous decision?'
-                        : 'Discard unsaved work?'
+                  : modal === 'profile'
+                    ? 'Profile & security'
+                    : modal === 'project_info'
+                      ? 'Project & client details'
+                      : modal === 'reset'
+                        ? 'Reset this session?'
+                        : modal === 'conflict'
+                          ? 'Keep the previous decision?'
+                          : 'Discard unsaved work?'
           }
           close={() => {
-            if (working) return
+            if (working || pwBusy) return
             if (
               modal === 'portal' &&
               !window.location.search.includes('portal=')
@@ -2303,7 +2326,125 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
             setModal(null)
           }}
         >
-          {modal === 'project_info' ? (
+          {modal === 'profile' && authUser ? (
+            <div className="help">
+              <div
+                className="card"
+                style={{ padding: 14, marginBottom: 16, borderRadius: 12 }}
+              >
+                <div className="between wrap gap-2">
+                  <div>
+                    <p className="small">ACCOUNT</p>
+                    <p style={{ fontWeight: 700, fontSize: 16 }}>
+                      {authUser.full_name}
+                    </p>
+                    <p className="small">{authUser.email}</p>
+                  </div>
+                  <span className="chip confirmed">
+                    {(authUser as AuthUser & { role?: string }).role || 'editor'}
+                  </span>
+                </div>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  setPwError('')
+                  setPwSuccess('')
+                  if (!pwCurrent)
+                    return setPwError('Enter your current password.')
+                  if (
+                    pwNext.length < 8 ||
+                    !/[a-zA-Z]/.test(pwNext) ||
+                    !/\d/.test(pwNext)
+                  )
+                    return setPwError(
+                      'New password must be at least 8 characters and include a letter and a number.',
+                    )
+                  if (pwNext !== pwConfirm)
+                    return setPwError('New passwords do not match.')
+                  setPwBusy(true)
+                  try {
+                    const res = await request(
+                      '/v1/auth/change-password',
+                      AbortSignal.timeout(15000),
+                      {
+                        current_password: pwCurrent,
+                        new_password: pwNext,
+                      },
+                    )
+                    setPwCurrent('')
+                    setPwNext('')
+                    setPwConfirm('')
+                    setPwSuccess(res.message || 'Password updated.')
+                    notify('Password updated')
+                  } catch (err) {
+                    setPwError(
+                      err instanceof Error
+                        ? err.message
+                        : 'Could not update password.',
+                    )
+                  } finally {
+                    setPwBusy(false)
+                  }
+                }}
+              >
+                <h3 style={{ marginBottom: 8 }}>Change password</h3>
+                <label>
+                  Current password
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    disabled={pwBusy}
+                    value={pwCurrent}
+                    onChange={(e) => setPwCurrent(e.target.value)}
+                  />
+                </label>
+                <label>
+                  New password
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    disabled={pwBusy}
+                    value={pwNext}
+                    onChange={(e) => setPwNext(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Confirm new password
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    disabled={pwBusy}
+                    value={pwConfirm}
+                    onChange={(e) => setPwConfirm(e.target.value)}
+                  />
+                </label>
+                {pwError && (
+                  <p className="notice" role="alert">
+                    {pwError}
+                  </p>
+                )}
+                {pwSuccess && (
+                  <p className="notice" role="status">
+                    {pwSuccess}
+                  </p>
+                )}
+                <div className="actions mt-4">
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={pwBusy}
+                    onClick={() => setModal(null)}
+                  >
+                    Close
+                  </button>
+                  <button type="submit" className="primary" disabled={pwBusy}>
+                    {pwBusy ? 'Updating…' : 'Update password'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          ) : modal === 'project_info' ? (
             <div className="help">
               <label>
                 Project name

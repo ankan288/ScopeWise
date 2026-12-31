@@ -23,6 +23,7 @@ from .contracts import (
     Analysis, Advice, Suggestion,
     Analyze,
     AuthResponse,
+    ChangePasswordRequest,
     Check,
     ForgotPasswordRequest,
     LoginRequest,
@@ -282,6 +283,19 @@ def auth_reset_password(data: ResetPasswordRequest):
     if not storage.reset_password_with_token(data.token, data.new_password):
         return error(400, "invalid_reset_token", "Invalid or expired reset code.")
     return {"ok": True, "message": "Password updated. You can now log in."}
+
+
+@app.post("/v1/auth/change-password")
+def auth_change_password(data: ChangePasswordRequest, request: Request):
+    token = security.token_for(request)
+    user = storage.get_session_user(token or "")
+    if not user:
+        return error(401, "unauthorized", "Please log in to continue.")
+    if not storage.change_user_password(
+        user["id"], data.current_password, data.new_password
+    ):
+        return error(400, "invalid_password", "Current password is incorrect.")
+    return {"ok": True, "message": "Password updated."}
 
 
 app.add_api_route("/v1/ops/metrics", ops.metrics, methods=["GET"], include_in_schema=False)

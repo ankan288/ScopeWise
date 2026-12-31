@@ -697,3 +697,20 @@ def reset_password_with_token(token: str, new_password: str) -> bool:
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["user_id"],))
         conn.commit()
         return True
+
+
+def change_user_password(
+    user_id: str, current_password: str, new_password: str
+) -> bool:
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT password_hash FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+        if not row or not _verify_password(current_password, row["password_hash"]):
+            return False
+        pw_hash = _hash_password(new_password)
+        conn.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?", (pw_hash, user_id)
+        )
+        conn.commit()
+        return True

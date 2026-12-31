@@ -153,3 +153,57 @@ def test_resend_invite_is_bound_to_recipient_and_pending_link(monkeypatch):
     assert len(seen)==1
     monkeypatch.setattr(mail.httpx,"post",lambda *a,**kw:httpx.Response(429))
     assert not mail.deliver("user@example.org","Subject","Message")
+
+
+def test_change_password_requires_valid_current_password():
+    assert (
+        client.post(
+            "/v1/auth/change-password",
+            json={"current_password": "Password123", "new_password": "NewPassword456"},
+        ).status_code
+        == 401
+    )
+    reg = client.post(
+        "/v1/auth/register",
+        json={
+            "full_name": "Profile User",
+            "email": "profile@example.com",
+            "password": "Password123",
+        },
+    )
+    assert reg.status_code == 201
+
+    bad = client.post(
+        "/v1/auth/change-password",
+        json={"current_password": "WrongPassword1", "new_password": "NewPassword456"},
+    )
+    assert bad.status_code == 400
+
+    ok = client.post(
+        "/v1/auth/change-password",
+        json={"current_password": "Password123", "new_password": "NewPassword456"},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["ok"] is True
+
+    with sqlite3.connect(storage.db_path()) as conn:
+        row = conn.execute(
+            "SELECT password_hash FROM users WHERE email = ?", ("profile@example.com",)
+        ).fetchone()
+        assert row is not None and row[0].startswith("$argon2id$")
+
+    client.cookies.clear()
+    assert (
+        client.post(
+            "/v1/auth/login",
+            json={"email": "profile@example.com", "password": "Password123"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/v1/auth/login",
+            json={"email": "profile@example.com", "password": "NewPassword456"},
+        ).status_code
+        == 200
+    )

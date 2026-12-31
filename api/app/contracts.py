@@ -417,3 +417,13 @@ class AuthResponse(Model):
 class RoleUpdate(Model):
     email: EmailStr
     role: Literal["owner", "editor", "viewer"]
+
+
+class ChangePasswordRequest(Model):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @model_validator(mode="after")
+    def check_password(self):
+        _validate_password_strength(self.new_password)
+        return self
