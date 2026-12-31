@@ -34,14 +34,14 @@ export default function Preloader({ onComplete }: PreloaderProps) {
     const timer = window.setTimeout(() => {
       if (last) setIsExiting(true)
       else setIndex((current) => current + 1)
-    }, index === 0 || last ? 1000 : 150)
+    }, index === 0 || last ? 250 : 100)
     return () => window.clearTimeout(timer)
   }, [index, isExiting, onComplete, reducedMotion])
 
   useEffect(() => {
     if (!isExiting || reducedMotion) return
     // Fallback if the browser interrupts the exit animation.
-    const timer = window.setTimeout(onComplete, 1500)
+    const timer = window.setTimeout(onComplete, 550)
     return () => window.clearTimeout(timer)
   }, [isExiting, onComplete, reducedMotion])
 
