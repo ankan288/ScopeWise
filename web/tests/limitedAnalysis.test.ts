@@ -134,3 +134,11 @@ test('FitZone separates launch scope, conditions, content and future requests',(
   assert.match(out.acceptance.value!,/email/)
   assert.match(out.style.evidence[0].quote,/Nike/)
 })
+
+test('Keep the original price visible without applying it to expanded work',()=>{
+  const out = analyze('Initially we agreed on a five-page website for ₹25,000. Now I also want a mobile app, chatbot and payment system without increasing the budget or deadline.')
+  assert.equal(out.budget.status,'unclear')
+  assert.match(out.budget.evidence[0].quote,/₹25,000/)
+  assert.match(out.budget.question!,/original price/)
+  assert.ok(!analyze('Initially we sold shirts on our website for ₹500 each.').budget)
+})

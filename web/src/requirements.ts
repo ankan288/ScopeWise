@@ -65,9 +65,11 @@ export function inspectRequest(messages: Message[], rows: Row[], changes: Change
       risks.add('Different timing requests. Is the delivery date fixed or flexible?')
     const conflict = /(?:with|want|accept|enable|include) (?:online )?payments?/i.test(text) &&
       /(?:not be able to|cannot|no|without) (?:purchase|buy|online purchases?)/i.test(text)
+    const disputedCaps = changes.find(c=>c.field==='budget' && c.status==='disputed')?.evidence
     const timing = /within .{1,20}(?:weeks?|days?)/i.test(text) && /(?:deadline|timeline) (?:is )?flexible/i.test(text)
     for (const quote of clauses) {
-      const kind = (timing && /deadline|weeks?|days?/i.test(quote)) ||
+      const kind = disputedCaps?.some(e=>e.source===m.id && quote.includes(e.quote)) ||
+        (timing && /deadline|weeks?|days?/i.test(quote)) ||
         (conflict && /payments?|purchase|buy/i.test(quote)) ? 'Disputed' : category(quote)
       const parts = listItems(quote)
       const matches = parts.length ? parts : [...quote.matchAll(features)].map(a=>a[0])

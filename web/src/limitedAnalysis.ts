@@ -28,6 +28,9 @@ export function limitedChanges(message: Message, current: Row[] = []): Change[] 
     if (control.test(sentence.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/\s+/g,' '))) continue
     for (const s of sentence.split(/;|,\s+(?=(?:(?:my|our|the|and the) )?(?:budget|deadline|launch)\b)/i).map(t=>t.trim())) {
       if (!s || [...s].length > 500) continue
+      const agreed = s.match(/\b(?:website|site|application|project|app)\s+for\s+((?:₹|৳|[$€£]|INR|USD)\s*\d[\d,]*(?:\.\d+)?(?:k\b| lakh\b)?)/i)
+      if (agreed && /\b(?:agreed|originally|initially)\b/i.test(s) && !qualified.test(s) &&
+          !/\b(?:per|monthly|each|range|between)\b/i.test(s)) add('budget',s)
       const cost = budget.test(s) && (money.test(s) || !/\bif\b/i.test(s))
       const due = (timing.test(s) && !/\bat launch\b/i.test(s)) || date.test(s)
       const acceptance = /\b(?:approve|acceptance|must work|must pass|must send)\b/i.test(s)
@@ -108,7 +111,8 @@ export function limitedChanges(message: Message, current: Row[] = []): Change[] 
         propose = /\b(?:we|i|you|client)\s+(?:will|shall|must|need to)\b/i.test(value)
         break
     }
-    const pending = safe && propose
+    const originalPrice = field === 'budget' && /\b(?:agreed|originally|initially)\b/i.test(value)
+    const pending = safe && propose && !originalPrice
     const conditionalBooking = field === 'commerce' && quotes.some(q =>
       /\bbooking\b/i.test(q) && category(q) === 'Conditional')
     changes.push({
@@ -116,7 +120,8 @@ export function limitedChanges(message: Message, current: Row[] = []): Change[] 
       reason:previous ? 'Check whether this changes the earlier decision before editing it.' :
         pending ? 'Limited analysis found this wording in the request. Verify it before confirming.' :
           'Limited analysis found a possible detail. Check the wording and clarify what is required.',
-      question:conditionalBooking && !previous ? 'What budget or approval would allow booking?' :
+      question:originalPrice && !previous && !pending ? 'Does the original price still apply to the new work?' :
+        conditionalBooking && !previous ? 'What budget or approval would allow booking?' :
         field === 'commerce' && safe && !pending && /\b(?:razorpay|stripe|paypal) payments?\b/i.test(value)
         ? 'How should customers place their orders?' : previous ? 'Does this change the earlier agreement?' :
         field === 'deadline' && !pending ? 'What exact launch date should we use?' : undefined,
@@ -160,9 +165,10 @@ export function checkedAnalysis(out: Output, messages: Message[], version: numbe
   for (const rule of local) {
     const existing = changes.get(rule.field)
     if (rule.status === 'disputed' && existing?.status !== 'disputed') changes.set(rule.field,rule)
-    else if (!existing && !version && rule.status === 'pending_review' &&
+    else if (!existing && !version && (rule.status === 'pending_review' ||
+        (rule.field === 'budget' && rule.status === 'unclear' && rule.question)) &&
       ['budget','deadline','pages','content'].includes(rule.field) && !out.warnings.some(w=>w.field===rule.field)) {
-      changes.set(rule.field,{...rule,reason:'Found in the original message. Check the quote before confirming.'})
+      changes.set(rule.field,{...rule,reason:'Found in the original message. Review the quote with the client.'})
     }
   }
   if (!out.changes.length && local.length && !out.warnings.length) throw new Error('No usable AI suggestions')
