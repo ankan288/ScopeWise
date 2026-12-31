@@ -1,4 +1,5 @@
 import { intakeRows, reviewLabel, reviewQuestion, prioritize, suggestionCount, scopeParts, selectedScope } from './review'
+import { Skeleton, useAppearance, useToast } from './Feedback'
 import Attachments from './Attachments'
 import Intake from './Intake'
 import Impact from './Impact'
@@ -147,8 +148,17 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const [skip, setSkip] = useState<Key[]>([])
   const [waitUntil, setWait] = useState(0)
   const [liveUnavailable, setLiveUnavailable] = useState(false)
-  const [palette, setPalette] = useState<CorbelPalette>('pastel')
-  const [theme, setTheme] = useState<CorbelTheme>('light')
+  const [palette, setPalette] = useAppearance<CorbelPalette>('scopewise.palette', ['mono', 'pastel', 'sage', 'ocean'], 'pastel')
+  const [theme, setTheme] = useAppearance<CorbelTheme>('scopewise.theme', ['dark', 'light'],
+    window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+  const { notify, notification } = useToast()
+  const [loadingProjects, setLoadingProjects] = useState(false)
+  const [removing, setRemoving] = useState(false)
+  const [undo, setUndo] = useState<{ before: Stage; after: Stage; field: Key } | null>(null)
+  // Async scope checks can patch this draft without changing the reviewed rows.
+  useEffect(() => {
+    if (!stage || (undo && stage.rows !== undo.after.rows)) setUndo(null)
+  }, [stage, undo])
   const [projectId, setProjectId] = useState(
     () => 'proj-' + (crypto.randomUUID?.() || Date.now()),
   )
@@ -278,11 +288,16 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     return ()=>{clearInterval(timer);ctrl.abort()}
   },[current,projectId,dirty,feedback,reply,modal,dashboard,portalToken,view])
   async function loadProjects() {
-    await projectAction(async () => {
-      const res = await request('/v1/projects', AbortSignal.timeout(30000))
-      setProjects(res.projects)
-      setPendingApprovals(res.pending_approvals)
-    })
+    setLoadingProjects(true)
+    try {
+      await projectAction(async () => {
+        const res = await request('/v1/projects', AbortSignal.timeout(30000))
+        setProjects(res.projects)
+        setPendingApprovals(res.pending_approvals)
+      })
+    } finally {
+      setLoadingProjects(false)
+    }
   }
   async function persistProject(
     nextHistory: Snapshot[],
@@ -322,6 +337,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
       setCustomTitle(info.title)
       setClientName(info.name)
       setClientEmail(info.email)
+      notify('Project details saved')
       setModal(null)
     })
   }
@@ -365,19 +381,25 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     )
       return
     projectAction(async () => {
-      const res = await request(
-        '/v1/projects/' + id,
-        AbortSignal.timeout(30000),
-        undefined,
-        'DELETE',
-      )
-      if (!res.deleted) throw new Error()
-      if (id === projectId) {
-        reset()
-        setDashboard(true)
+      // Keep both lists for recovery until the API confirms the deletion.
+      setRemoving(true)
+      setProjects(projects.filter(p => p.id !== id))
+      setPendingApprovals(pendingApprovals.filter(a => a.project_id !== id))
+      try {
+        const res = await request('/v1/projects/' + id, AbortSignal.timeout(30000), undefined, 'DELETE')
+        if (!res.deleted) throw new ApiError('Could not verify deletion. Refresh Projects to check.', 0)
+        if (id === projectId) {
+          reset()
+          setDashboard(true)
+        }
+        notify('Project deleted')
+      } catch (err) {
+        setProjects(projects)
+        setPendingApprovals(pendingApprovals)
+        throw err
+      } finally {
+        setRemoving(false)
       }
-      setProjects((prev) => prev.filter((p) => p.id !== id))
-      setPendingApprovals((prev) => prev.filter((a) => a.project_id !== id))
     })
   }
   function openClientPortal() {
@@ -655,6 +677,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   function decide(row: Row) {
     if (!stage || busy) return
     const updated = resolve(stage, row.field === 'commerce' && row.status !== 'missing' ? { ...row, priority: 'high' } : row)
+    setUndo({ before: stage, after: updated, field: row.field })
     setStage(updated)
     setActive(updated.suggestions[0]?.field || row.field)
     setEditor(null)
@@ -714,6 +737,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
         const saved = await persistProject(nextHistory, signal)
         if (signal.aborted) return
         setHistory(saved)
+        notify('Version ' + version + ' saved')
         setFeedback(null)
         setProjectError('')
         setStage(null)
@@ -750,6 +774,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     try {
       const { exportBriefPdf } = await import('./pdf')
       exportBriefPdf(snapshot, title)
+      notify('PDF prepared')
     } catch {
       report('Could not load PDF export. Check your connection and try again.')
     } finally {
@@ -871,7 +896,8 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
           </div>
         </div>
       </header>
-      <main className="containerx">
+      {notification}
+      <main className="containerx sw-view" key={portalToken ? 'portal' : dashboard ? 'projects' : starting ? 'entry' : stage ? 'review' : view}>
         {projectError && !modal && !portalToken && (
           <p role="alert" className="notice">
             {projectError}
@@ -1025,7 +1051,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                 )}
               </>
             ) : (
-              !portalErr && <p className="sub">Loading client portal…</p>
+              !portalErr && <Skeleton label="Loading client portal…" />
             )}
           </section>
         ) : dashboard ? (
@@ -1113,6 +1139,12 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                     </button>
                   </div>
                 </div>
+                {loadingProjects ? <Skeleton label="Loading projects…" /> : projectError && !projects.length ? (
+                  <div className="card sw-empty">
+                    <h2>Projects couldn’t load</h2>
+                    <button className="secondary" onClick={loadProjects}>Try again</button>
+                  </div>
+                ) : <>
                 <div className="kpi-grid">
                   <KpiTile
                     tone="sky"
@@ -1212,12 +1244,18 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                   />
                 </div>
                 {!filtered.length ? (
-                  <div className="card mt-4">
-                    <p className="sub">
-                      {projects.length
-                        ? 'No projects match the current filter.'
-                        : 'No saved projects yet. Save any version in the workspace and it will appear here automatically.'}
-                    </p>
+                  <div className="card mt-4 sw-empty">
+                    <FolderKanban aria-hidden="true" size={32} />
+                    <h2>{removing ? 'Deleting project…' : projects.length ? 'No projects match the current filter.' : 'No saved projects yet'}</h2>
+                    {!removing && (projects.length ? <>
+                      <p className="sub">Try a different client or remove your filters.</p>
+                      <button className="secondary" onClick={() => { setDashQuery(''); setDashFilters([]) }}>Clear search and filters</button>
+                    </> : <>
+                      <p className="sub">Start with a client message. Your first saved brief will appear here.</p>
+                      <button className="primary" onClick={() => setDashboard(false)}>
+                        {stage || text || current ? 'Return to your draft' : 'Start a brief'} <ArrowRight />
+                      </button>
+                    </>)}
                   </div>
                 ) : (
                   <div className="dash-grid">
@@ -1289,6 +1327,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                     ))}
                   </div>
                 )}
+                </>}
               </>
             )
           })()
@@ -1363,10 +1402,23 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                   {project} · Draft {version} · {suggestionCount(stage.suggestions.length)}
                 </p>
               </div>
+              <div className="sw-actions">
+              <button className="secondary" disabled={busy || !undo || undo.after.rows !== stage.rows}
+                onClick={() => {
+                  if (!undo || undo.after.rows !== stage.rows) return
+                  setStage({ ...stage, rows: undo.before.rows, suggestions: undo.before.suggestions, checked: false })
+                  setActive(undo.field)
+                  setUndo(null)
+                  setError('')
+                  notify('Last decision undone')
+                }}>
+                <Undo2 /> Undo decision
+              </button>
               <button className="secondary" onClick={() => setModal('discard')}>
                 <X />
                 Discard draft
               </button>
+              </div>
             </div>
             <div className="layout workspace">
               <div>
