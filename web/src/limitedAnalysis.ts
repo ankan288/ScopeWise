@@ -272,6 +272,8 @@ export function checkedAnalysis(out: Output, messages: Message[], version: numbe
        (rule.field==='acceptance' && !existing?.value && rule.evidence.some(e=>vagueQuality.test(e.quote))) ||
        (rule.field==='style' && !existing))) changes.set(rule.field,rule)
     else if (!existing && !version && (rule.status === 'pending_review' ||
+        (rule.field === 'deadline' && rule.status === 'unclear' &&
+          rule.evidence.some(e=>/\bwithin \w+ (?:days?|weeks?|months?)\b/i.test(e.quote))) ||
         (rule.field === 'budget' && rule.status === 'unclear' && rule.question)) &&
       ['budget','deadline','pages','content'].includes(rule.field) && !out.warnings.some(w=>w.field===rule.field)) {
       changes.set(rule.field,{...rule,reason:'Found in the original message. Review the quote with the client.'})

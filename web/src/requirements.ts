@@ -119,6 +119,10 @@ export function inspectRequest(messages: Message[], rows: Row[], changes: Change
           if (r.field === 'pages') term = term.replace(/ pages?[.!]?$/i,'')
           if (r.field === 'budget' || r.field === 'deadline')
             term = term.replace(/^(?:(?:my|our|the) )?(?:maximum )?(?:budget|launch|(?:delivery )?deadline)(?: is| by| on| of)?[: ]+/i,'')
+          // A provider can cite just the duration rather than the whole launch sentence.
+          if (r.field === 'deadline' && r.status === 'unclear' &&
+              r.evidence.some(e=>e.source===m.id && /^within \w+ (?:days?|weeks?|months?)$/i.test(e.quote) &&
+                contains(label,e.quote) && quote.includes(e.quote))) return true
           if (r.status === 'unclear' && r.evidence.some(e=>e.source===m.id && e.quote===quote) &&
               (r.field==='scope' && (original.test(quote) || expansion.test(quote)) ||
                r.field==='deadline' && /within \w+ (days?|weeks?|months?)/i.test(label) ||

@@ -34,6 +34,8 @@ for (const mode of ['fallback','partial AI']) {
       assert.match(byField.get('budget')?.question ?? '',/original price/)
       assert.equal(byField.get('scope')?.status,'unclear')
     } else {
+      assert.equal(byField.get('deadline')?.status,'unclear')
+      assert.ok(items.some(i=>i.label.includes('15 days') && i.covered))
       assert.equal(byField.get('budget')?.status,'disputed')
       assert.equal(byField.get('scope')?.status,'disputed')
       assert.match(byField.get('scope')!.question!, /registration.*reports/)
@@ -49,6 +51,7 @@ for (const mode of ['fallback','partial AI']) {
     })
     const notes=items.filter(i=>i.kind==='Future scope')
     const brief=formatBrief({decisions,notes,version:1,ready:false,blockers:[],messages:[message]},'Test')
+    if(index) assert.match(brief,/within 15 days/)
     assert.match(brief,/Conflicting requirements/)
     assert.match(brief,/Future scope/)
     assert.match(brief,index?/WhatsApp reminders/:/Original agreement.*Requested additions/s)
