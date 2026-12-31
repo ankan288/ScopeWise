@@ -65,7 +65,19 @@ export function quote(o: Order) {
     ' days.'
   )
 }
+export type SourceNote = {
+  source: string
+  quote: string
+  label: string
+  kind: 'Explicit' | 'Excluded' | 'Optional' | 'Conditional' | 'Future scope' | 'Unclear' | 'Disputed'
+}
+
+export function noteText(notes: SourceNote[]) {
+  return notes.map(n => n.kind + ' · ' + n.label + ' (' + n.source + ') — “' + n.quote + '”').join('\n')
+}
+
 export type Snapshot = {
+  notes?: SourceNote[]
   orders?: Order[]
   messages: Message[]
   decisions: Row[]
@@ -119,6 +131,7 @@ export type PortalData = {
   snapshot: Snapshot
 }
 export type Stage = {
+  notes?: SourceNote[]
   omittedScope?: number[]
   messages: Message[]
   rows: Row[]
@@ -236,6 +249,7 @@ export function formatBrief(s: Snapshot, title: string, unverified = false) {
   add('Delivery and budget', deliveryText)
   add('Inputs and design', values('content', 'style'))
   add('Acceptance', values('acceptance'))
+  if (s.notes?.length) add('Reviewed source notes · separate from agreed scope', noteText(s.notes))
   const open = openQuestions(s.decisions)
   if (open.length)
     add('Open questions', open.map((r) => '• ' + r.question).join('\n'))

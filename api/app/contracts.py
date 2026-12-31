@@ -277,7 +277,15 @@ class Suggestion(Model):
     suggested_hours: int = Field(ge=0, le=10000)
 
 
+class SourceNote(Model):
+    source: MsgID
+    quote: str = Field(pattern=r"\S", max_length=4000)
+    label: str = Field(pattern=r"\S", max_length=4000)
+    kind: Literal["Explicit", "Excluded", "Optional", "Conditional", "Future scope", "Unclear", "Disputed"]
+
+
 class Snapshot(Check):
+    notes: list[SourceNote] = Field(default_factory=list, max_length=100)
     orders: list[Order] = Field(default_factory=list, max_length=29)
     # Reuse the exact validation applied to /v1/check for every saved version.
     request_id: Literal["snapshot"] = Field(default="snapshot", exclude=True)
@@ -289,6 +297,13 @@ class Snapshot(Check):
 
     @model_validator(mode="after")
     def verify_state(self):
+        sources = {m.id: m.text for m in self.messages}
+        seen = set()
+        for note in self.notes:
+            key = (note.source, note.quote, note.label)
+            if key in seen or note.quote not in sources.get(note.source, "") or note.label not in note.quote:
+                raise ValueError("Invalid source note")
+            seen.add(key)
         expected = readiness(self)
         if self.ready != expected.ready or self.blockers != expected.blockers:
             raise ValueError("inconsistent readiness")

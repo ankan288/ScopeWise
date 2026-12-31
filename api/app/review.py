@@ -151,7 +151,7 @@ def reconcile(output, source, latest, previous):
     def passage(pattern):
         return next((s for s in clauses if len(s) <= 400 and find(pattern, s)), None)
 
-    excluded = find(r"\b(?:do not want|don't want|no|without)\s+(?:online )?ordering,\s*(?:online )?payments?(?:,? (?:or|and) (?:customer |user )?registration)?", text)
+    excluded = find(r"\b(?:do not want|don't want|no|without)\s+(?:online )?(?:ordering|orders),\s*(?:online )?payments?(?:,? (?:or|and) (?:customer |user )?registration)?\b", text)
     blocked = find(r"(?:not be able to|cannot|can't|must not|do not|no)\s+(?:purchase|buy|pay|checkout|online purchases?)\b[^.!?\n]{0,50}", text)
     positive = find(r"\b(?:with|want|include|enable|allow|accept|need) (?:online )?payments?\b", text)
     if positive and blocked and not find(r"(?:not|don't|never)\s*$", text[:positive.start()]):
@@ -186,7 +186,7 @@ def reconcile(output, source, latest, previous):
     amount = find(r"\bbudget(?: is| of)?\s*[:=]?\s*\d[\d,]*[kK]?\b", text)
     if amount and not find(r"₹|৳|\$|€|£|\b(?:inr|usd|eur|gbp|bdt|rupees|taka)\b", text):
         suggest("budget", [amount[0]], "The amount is stated without a currency.",
-                f"Which currency applies to “{amount[0]}”?")
+                f"Which currency applies to “{amount[0][:160]}”?")
     elif not amount and not find(r"\d", text):
         uncertain = passage(r"budget (?:is )?flexible|not be expensive")
         if uncertain:
@@ -232,7 +232,7 @@ def reconcile(output, source, latest, previous):
     # A broad generated scope must not silently make qualified features mandatory.
     scope = rows.get("scope")
     if scope and scope.value:
-        if excluded and find(r"\b(?:ordering|payments?|registration)\b", scope.value) and not find(r"\b(?:no|exclude|excluded|without|not)\b", scope.value):
+        if excluded and find(r"\b(?:orders?|ordering|payments?|registration)\b", scope.value) and not find(r"\b(?:no|exclude|excluded|without|not)\b", scope.value):
             suggest("scope", [excluded[0]], "The proposed scope includes excluded services.",
                     "Which remaining features should be included at launch?")
         for line in clauses:

@@ -199,8 +199,10 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const dirty = !!(stage || text || working)
   const apimode = mode === 'offline' || mode === 'manual'
   const rows = stage?.rows || current?.decisions || []
+  const notes = stage?.notes ?? current?.notes ?? []
   const unchanged =
     stage?.editOnly &&
+    JSON.stringify(notes) === JSON.stringify(current?.notes ?? []) &&
     JSON.stringify(rows) === JSON.stringify(current?.decisions)
   const focus = rows.find((r) => r.field === active)
   const pending = stage?.suggestions.find((c) => c.field === active)
@@ -214,6 +216,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     messages: stage?.messages || [],
     version,
     decisions: rows,
+    notes,
     blockers: [],
     ready: false,
   }
@@ -643,6 +646,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
         setLiveUnavailable(false)
         setStage({
           messages: msgs,
+          notes,
           rows: prioritize(current?.decisions || intakeRows(msgs[0].text), msgs.map(m => m.text).join(' '), out.changes),
           suggestions: out.changes || [],
           warnings: out.warnings || [],
@@ -735,6 +739,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
             orders: current?.orders,
             messages: stage.messages,
             decisions: stage.rows,
+            notes,
             version,
             ready: out.ready,
             blockers: out.blockers,
@@ -806,17 +811,30 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     ['history', 'History', History],
   ]
   const sourceReview = inspectRequest(stage?.messages || messages, rows, stage?.suggestions)
-  const gaps = sourceReview.items.filter(item => !item.covered)
+  const noteIndex = (item: typeof sourceReview.items[number]) => notes.findIndex(n =>
+    n.source === item.source && n.label === item.label && n.quote === item.quote)
+  const gaps = sourceReview.items.filter(item => !item.covered && noteIndex(item) === -1)
   const sourcePanel = !isSample && sourceReview.items.length > 0 && (
     <>
       {sourceReview.risks.map(risk => <p key={risk} className="notice">{risk}</p>)}
       <details className="decision" style={{overflowWrap:"anywhere"}} open={sourceReview.items.some(i => ['Excluded','Optional','Conditional','Future scope','Disputed'].includes(i.kind))}>
-        <summary className="rowtitle">Source review · {sourceReview.items.length} items · {gaps.length} without a matching quote</summary>
+        <summary className="rowtitle">Source review · {sourceReview.items.length} items · {gaps.length} to check</summary>
         <div className="detail">
-          <p className="small">Check these source notes against the decisions. Only confirmed decisions enter the agreed brief.</p>
+          <p className="small">Check these source notes against the decisions. Included notes appear separately in the brief and PDF. They do not approve features.</p>
           {sourceReview.items.map((item,i) => (
             <details key={item.source + '-' + i}>
-              <summary><b>{item.kind}</b> · {item.label}{!item.covered && ' · Check source'}</summary>
+              <summary><b>{item.kind}</b> · {item.label}{noteIndex(item) >= 0 ? ' · Included' : !item.covered && ' · Check source'}</summary>
+              {stage && <label className="tick">
+                <input type="checkbox" checked={noteIndex(item) >= 0}
+                  disabled={busy || (notes.length >= 100 && noteIndex(item) < 0)}
+                  onChange={e => {
+                    const {source, label, quote, kind} = item
+                    setStage({...stage, checked:false, notes:e.target.checked
+                      ? [...notes, {source, label, quote, kind}]
+                      : notes.filter((_, j) => j !== noteIndex(item))})
+                  }}/>
+                Include as a source note
+              </label>}
               <blockquote>{item.source} · “{item.quote}”</blockquote>
             </details>
           ))}

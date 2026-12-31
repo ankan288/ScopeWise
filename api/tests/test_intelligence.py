@@ -61,3 +61,23 @@ def test_invalid_ai_response_switches_provider_and_recovers_exact_quote(broken):
     out = asyncio.run(analyze_live(req,primary,backup))
     assert calls[0]==broken
     assert out.changes[0].evidence[0].quote=="School  website"
+
+
+def test_plural_order_exclusions():
+    rows = check("No online orders, payments or user registration.", scope="Add orders")
+    assert "registration" in rows["commerce"].value
+    assert rows["scope"].value is None
+
+
+def test_source_notes_must_be_unique_and_verbatim():
+    from pathlib import Path
+    from app.contracts import Snapshot
+    data = json.loads((Path(__file__).resolve().parents[2] / "fixtures/v3-check.json").read_text())
+    data.pop("request_id")
+    data.update(ready=True, blockers=[])
+    note = dict(source="m0", label="menu", quote="an online menu", kind="Explicit")
+    assert Snapshot(**data, notes=[note]).notes[0].label == "menu"
+    for invalid in [[note, note], [dict(note, source="m9")], [dict(note, label="cart")],
+                    [dict(note, quote="new menu")]]:
+        with pytest.raises(ValueError, match="Invalid source note"):
+            Snapshot(**data, notes=invalid)

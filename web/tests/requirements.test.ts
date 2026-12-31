@@ -43,7 +43,29 @@ cases.forEach(([text, terms, kind, risk], index) => test('Source review TC' + (i
 test('A novel list keeps the item missing from quoted evidence', () => {
   const text = 'Include tide plots, lunar forecasts and harbour closures.'
   const rows = intakeRows(text)
+  rows[0].status = 'confirmed'
+  rows[0].value = 'tide plots, lunar forecasts'
   rows[0].evidence = [{source:'m0',quote:'tide plots, lunar forecasts'}]
   const {items} = inspectRequest([{id:'m0',text}], rows)
   assert.deepEqual(items.filter(i=>!i.covered).map(i=>i.label), ['harbour closures'])
+})
+
+test('A long quote cannot hide a feature omitted by the proposal', () => {
+  const text = 'Show opening hours and trainer profiles.'
+  const rows = intakeRows(text)
+  rows[0] = {...rows[0], status:'confirmed', value:'Show opening hours', evidence:[{source:'m0',quote:text}]}
+  assert.deepEqual(inspectRequest([{id:'m0',text}],rows).items.filter(i=>!i.covered).map(i=>i.label), ['trainer profiles'])
+})
+
+test('Separate optional additions from required content', () => {
+  const text = 'Show opening hours and optionally add a blog.'
+  assert.deepEqual(inspectRequest([{id:'m0',text}],[]).items.map(i=>i.kind), ['Explicit','Optional'])
+})
+
+test('Check changes across messages without flagging equal budgets', () => {
+  const first = {id:'m0',text:'No online payments. Budget ₹20,000. Our owner needs it within two weeks.'}
+  const follow = {id:'m1',text:'Our manager says the deadline is flexible. Please add online payments. Budget INR 25k.'}
+  const result = inspectRequest([first,follow],[]).risks.join(' ')
+  for (const term of ['budget amounts','Payment instructions','timing requests','stakeholder','expansion']) assert.ok(result.includes(term),term)
+  assert.deepEqual(inspectRequest([first,{id:'m1',text:'Budget INR 20k.'}],[]).risks,[])
 })
