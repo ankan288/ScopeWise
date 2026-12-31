@@ -29,6 +29,18 @@ function listItems(quote: string) {
   return parts.length > 1 && parts.every(p => p.length && p.length < 100) ? parts : []
 }
 
+// Compare full terms within the cited message, ignoring presentation differences.
+// Keep qualifiers, currencies and digits so a nearby quote cannot cover a missing item.
+function terms(text: string) {
+  return text.toLowerCase().replace(/(\d),(?=\d)/g,'$1').replace(/\s+/g,' ').trim().replace(/[.!?।]+$/,'')
+}
+function contains(text: string, label: string) {
+  const needle = terms(label)
+  if (!needle) return false
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+  return new RegExp('(?:^|[^\\p{L}\\p{N}\\p{M}])'+escaped+'(?![\\p{L}\\p{N}\\p{M}])','u').test(terms(text))
+}
+
 export function inspectRequest(messages: Message[], rows: Row[], changes: Change[] = []) {
   const items: (SourceNote & {covered:boolean})[] = []
   const risks = new Set<string>()
@@ -84,10 +96,16 @@ export function inspectRequest(messages: Message[], rows: Row[], changes: Change
           if (!labels.some(label => label.includes(value[0]))) labels.push(value[0])
       }
       for (const label of new Set(labels)) {
-        const covered = decisions.some(r => r.status !== 'missing' &&
-          r.evidence.some(e => e.source === m.id && e.quote.includes(label)) &&
-          (r.value ? r.value.toLowerCase().includes(label.toLowerCase()) :
-            r.status === 'disputed' || r.status === 'unclear' && kind === 'Unclear'))
+        const covered = decisions.some(r => {
+          if (r.status === 'missing') return false
+          let term = label.replace(/^(?:the|our|a|an) /i,'')
+          if (r.field === 'pages') term = term.replace(/ pages?[.!]?$/i,'')
+          if (r.field === 'budget' || r.field === 'deadline')
+            term = term.replace(/^(?:(?:my|our|the) )?(?:maximum )?(?:budget|launch|deadline)(?: is| by| on)?[: ]+/i,'')
+          return r.evidence.some(e => e.source === m.id && contains(e.quote,term)) &&
+          (r.value ? contains(r.value,term) :
+            r.status === 'disputed' || r.status === 'unclear' && kind === 'Unclear')
+        })
         items.push({source:m.id, quote, label, kind: kind === 'Unclear' && label !== quote ? 'Explicit' : kind, covered})
       }
     }

@@ -414,6 +414,36 @@ def reconcile(output, source, latest, previous):
                 suggest(key, [media[0]], "The proposal may include an excluded feature.",
                         "Which features should remain after applying these exclusions?")
 
+    # A reference to "all features" describes an ambition, not an agreed list.
+    # Ask for launch priorities even when the provider rejected the broad claim.
+    broad = passage(r"^(?:please )?(?:build|create|make|i want|we need)\b.*\b(?:website|site|portal|app)\b.*\ball (?:its |the )?features\b")
+    if (broad and not previous and not find(OPEN, broad)
+            and not (rows.get("scope") and rows["scope"].status == "disputed")):
+        suggest("scope", [broad], "The client describes a site but has not listed the launch features.",
+                "Which features are essential for the first release?")
+
+    # Quotes for the old agreement and the proposed work must remain distinct.
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?।])\s+|\n+", text) if 0 < len(s.strip()) <= 400]
+    def agreement_part(pattern):
+        return next((s for s in sentences if find(pattern, s)), None)
+
+    baseline = agreement_part(r"\b(?:agreed on|originally agreed to|initially agreed to)\b.*\b(?:site|website|app|portal)\b")
+    extra = agreement_part(r"^(?:now |also )+(?:i |we )?(?:also )?(?:want|need|add|would like)\b")
+    if (baseline and extra and text.index(baseline) < text.index(extra) and not previous
+            and not find(r"\b(?:not|never|unless|maybe|if)\b", baseline)
+            and not find(r"\b(?:not|never|unless|maybe|if|exclude|no|without (?:a |an )?(?:payment|checkout))\b", extra)):
+        if not rows.get("scope") or rows["scope"].status != "disputed":
+            suggest("scope", [baseline, extra], "The first quote is the original agreement. The second asks for extra work.",
+                    "Which additions should be priced separately, and how will they affect delivery?")
+        if find(r"\b(?:payments?|checkout|online ordering)\b", extra) and not (rows.get("commerce") and rows["commerce"].status == "disputed"):
+            suggest("commerce", [extra], "Payments or ordering are part of the new request.",
+                    "Which payment or ordering features should be added, and what extra cost is approved?")
+        if (amounts(baseline) and not amounts(extra) and
+                not any(amounts(s) for s in sentences if s != baseline) and
+                not (rows.get("budget") and rows["budget"].status == "disputed")):
+            suggest("budget", [baseline], "This price belongs to the original agreement.",
+                    "Does the original price still apply to the new work?")
+
     caps = conflicting_caps(text)
     if caps:
         suggest("budget", caps, "The client gave different spending limits.",

@@ -15,7 +15,7 @@ const budget = /\bbudg(?:e)?t\b|বাজেট|बजट|\b(?:spend up to|canno
 const date = /\b(?:\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*,?\s+20\d\d|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2},?\s+20\d\d|20\d\d-\d\d-\d\d)\b/i
 const timing = /\b(?:deadline|launch|go live|deliver(?:y)?|due|within|asap|urgent\w*|soon|taratari|timeline|by \d|in (?:\w+) (?:days?|weeks?|months?))\b|दिन के (?:अंदर|भीतर)|जल्दी|দ্রুত|সময়|দিনের মধ্যে|মাসের মধ্যে|সপ্তাহের মধ্যে/i
 const site = /\b(?:web\s?site|websit|site|app|application|software|portal|storefront|landing page|webshop|e-commerce)\b|वेबसाइट|ওয়েবসাইট|ওয়েবসাইট/i
-const feature = /\b(?:opening times|search filters|members should|visitors can|customers (?:can|should)|show|include|display|add|opening hours|fitness classes|trainer profiles|class timings|trainer details|membership plans|menu|contact form|gallery|appointment|booking|tracking|login|cart|registration)\b|মেনু|যোগাযোগ/i
+const feature = /\b(?:opening times|search filters|members ra|members should|visitors can|customers (?:can|should)|show|include|display|add|opening hours|fitness classes|trainer profiles|class timings|trainer details|membership plans|menu|contact form|gallery|appointment|booking|tracking|login|cart|registration)\b|মেনু|যোগাযোগ/i
 const qualified = /नहीं|না(?:\s|[।.!]|$)|\bnahi\b|\b(?:lagbe na|may need|could|if|unless|maybe|might|would be nice|optional\w*|later|future|phase (?:2|two)|possibly|not sure|around|approximately|or|instead|not|never|without|no)\b|n['’]t\b|\?/i
 
 // Validate components explicitly. Date.parse silently rolls February 30 into March.
@@ -96,8 +96,19 @@ export function limitedChanges(message: Message, current: Row[] = []): Change[] 
     .find(m => m && !/(?:not|never|don't|don’t)\s*$/i.test(m.input!.slice(0,m.index)))
   const blocked = commerce.map(q => q.match(/\b(?:not be able to|cannot|can't|must not|do not|no)\s+(?:purchase|buy|pay|checkout|online purchases?|online payments?)\b[^.!?\n]{0,50}/i)).find(Boolean)
   const changes: Change[] = []
+  const scope = [...(found.get('scope') ?? [])]
+  const original = scope.find(q=>/\b(?:agreed on|originally agreed to|initially agreed to)\b/i.test(q) && !qualified.test(q))
+  const addition = scope.find(q=>!/\b(?:not|never|unless|maybe|if|exclude)\b/i.test(q) && /^(?:now |also )+(?:i |we )?(?:also )?(?:want|need|add|would like)\b/i.test(q))
+  const expansion = original && addition && message.text.indexOf(original) < message.text.indexOf(addition)
   for (const [field, group] of found) {
     const quotes = [...group]
+    if (expansion && (field === 'scope' || (field === 'commerce' && group.has(addition)))) {
+      changes.push({field, status:current.some(r=>r.field===field && ['confirmed','disputed'].includes(r.status))?'disputed':'unclear',
+        value:null, evidence:(field==='scope' ? [original,addition] : [addition]).map(quote=>({source:message.id,quote})),
+        reason:field==='scope' ? 'The first quote is the original agreement. The second asks for extra work.' : 'The client is asking to add a payment or ordering feature.',
+        question:field==='scope' ? 'Which additions need a separate price and delivery date?' : 'What should customers be able to order or pay for?'})
+      continue
+    }
     const dispute = opposingInstructions(message,field,quotes)
     if (dispute) { changes.push(dispute); continue }
     const old = current.find(r => r.field === field)
@@ -233,6 +244,10 @@ export function checkedAnalysis(out: Output, messages: Message[], version: numbe
       changes.set(rule.field,{...rule,reason:'Found in the original message. Review the quote with the client.'})
     }
   }
-  if (!out.changes.length && local.length && !out.warnings.length) throw new Error('No usable AI suggestions')
-  return {...out,changes:[...changes.values()]}
+  // An omitted field already has a Missing row. Keep genuine quote errors,
+  // conflicts and warnings about fields that were actually mentioned.
+  const warnings = out.warnings.filter(w => w.code !== 'unsupported' || version > 0 ||
+    changes.has(w.field) || local.some(c=>c.field===w.field))
+  if (!out.changes.length && local.length && !warnings.length) throw new Error('No usable AI suggestions')
+  return {...out,warnings,changes:[...changes.values()]}
 }
