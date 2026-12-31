@@ -147,6 +147,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const [pwBusy, setPwBusy] = useState(false)
   const [pwError, setPwError] = useState('')
   const [pwSuccess, setPwSuccess] = useState('')
+  const [pwEditing, setPwEditing] = useState(false)
   const [mode, setMode] = useState<Mode>('loading')
   const [history, setHistory] = useState<Snapshot[]>([])
   const draftKey = `scopewise.draft.${authUser?.id || 'local'}`
@@ -1007,13 +1008,13 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                     setPwConfirm('')
                     setPwError('')
                     setPwSuccess('')
+                    setPwEditing(false)
                     setModal('profile')
                   }}
-                  title={authUser.email}
+                  title="Profile"
                   aria-label="Profile"
                 >
                   <UserCircle />
-                  <span>{authUser.full_name}</span>
                 </button>
                 <button
                   className="headbtn"
@@ -2332,117 +2333,153 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                 className="card"
                 style={{ padding: 14, marginBottom: 16, borderRadius: 12 }}
               >
-                <div className="between wrap gap-2">
+                <div className="grid" style={{ gap: 12 }}>
                   <div>
-                    <p className="small">ACCOUNT</p>
-                    <p style={{ fontWeight: 700, fontSize: 16 }}>
-                      {authUser.full_name}
-                    </p>
-                    <p className="small">{authUser.email}</p>
+                    <p className="small">Name</p>
+                    <p style={{ fontWeight: 600 }}>{authUser.full_name}</p>
                   </div>
-                  <span className="chip confirmed">
-                    {(authUser as AuthUser & { role?: string }).role || 'editor'}
-                  </span>
+                  <div>
+                    <p className="small">Email</p>
+                    <p style={{ fontWeight: 600 }}>{authUser.email}</p>
+                  </div>
+                  <div>
+                    <p className="small">Password</p>
+                    <p style={{ fontWeight: 600, letterSpacing: '0.12em' }}>
+                      ••••••••
+                    </p>
+                    {!pwEditing && (
+                      <button
+                        type="button"
+                        className="secondary mt-2"
+                        onClick={() => {
+                          setPwError('')
+                          setPwSuccess('')
+                          setPwEditing(true)
+                        }}
+                      >
+                        Change password
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault()
-                  setPwError('')
-                  setPwSuccess('')
-                  if (!pwCurrent)
-                    return setPwError('Enter your current password.')
-                  if (
-                    pwNext.length < 8 ||
-                    !/[a-zA-Z]/.test(pwNext) ||
-                    !/\d/.test(pwNext)
-                  )
-                    return setPwError(
-                      'New password must be at least 8 characters and include a letter and a number.',
+              {pwSuccess && (
+                <p className="notice" role="status">
+                  {pwSuccess}
+                </p>
+              )}
+              {pwEditing ? (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault()
+                    setPwError('')
+                    setPwSuccess('')
+                    if (!pwCurrent)
+                      return setPwError('Enter your current password.')
+                    if (
+                      pwNext.length < 8 ||
+                      !/[a-zA-Z]/.test(pwNext) ||
+                      !/\d/.test(pwNext)
                     )
-                  if (pwNext !== pwConfirm)
-                    return setPwError('New passwords do not match.')
-                  setPwBusy(true)
-                  try {
-                    const res = await request(
-                      '/v1/auth/change-password',
-                      AbortSignal.timeout(15000),
-                      {
-                        current_password: pwCurrent,
-                        new_password: pwNext,
-                      },
-                    )
-                    setPwCurrent('')
-                    setPwNext('')
-                    setPwConfirm('')
-                    setPwSuccess(res.message || 'Password updated.')
-                    notify('Password updated')
-                  } catch (err) {
-                    setPwError(
-                      err instanceof Error
-                        ? err.message
-                        : 'Could not update password.',
-                    )
-                  } finally {
-                    setPwBusy(false)
-                  }
-                }}
-              >
-                <h3 style={{ marginBottom: 8 }}>Change password</h3>
-                <label>
-                  Current password
-                  <input
-                    type="password"
-                    autoComplete="current-password"
-                    disabled={pwBusy}
-                    value={pwCurrent}
-                    onChange={(e) => setPwCurrent(e.target.value)}
-                  />
-                </label>
-                <label>
-                  New password
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    disabled={pwBusy}
-                    value={pwNext}
-                    onChange={(e) => setPwNext(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Confirm new password
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    disabled={pwBusy}
-                    value={pwConfirm}
-                    onChange={(e) => setPwConfirm(e.target.value)}
-                  />
-                </label>
-                {pwError && (
-                  <p className="notice" role="alert">
-                    {pwError}
-                  </p>
-                )}
-                {pwSuccess && (
-                  <p className="notice" role="status">
-                    {pwSuccess}
-                  </p>
-                )}
+                      return setPwError(
+                        'New password must be at least 8 characters and include a letter and a number.',
+                      )
+                    if (pwNext !== pwConfirm)
+                      return setPwError('New passwords do not match.')
+                    setPwBusy(true)
+                    try {
+                      const res = await request(
+                        '/v1/auth/change-password',
+                        AbortSignal.timeout(15000),
+                        {
+                          current_password: pwCurrent,
+                          new_password: pwNext,
+                        },
+                      )
+                      setPwCurrent('')
+                      setPwNext('')
+                      setPwConfirm('')
+                      setPwEditing(false)
+                      setPwSuccess(res.message || 'Password updated.')
+                      notify('Password updated')
+                    } catch (err) {
+                      setPwError(
+                        err instanceof Error
+                          ? err.message
+                          : 'Could not update password.',
+                      )
+                    } finally {
+                      setPwBusy(false)
+                    }
+                  }}
+                >
+                  <h3 style={{ marginBottom: 8 }}>Change password</h3>
+                  <label>
+                    Current password
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      disabled={pwBusy}
+                      value={pwCurrent}
+                      onChange={(e) => setPwCurrent(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    New password
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      disabled={pwBusy}
+                      value={pwNext}
+                      onChange={(e) => setPwNext(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Confirm new password
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      disabled={pwBusy}
+                      value={pwConfirm}
+                      onChange={(e) => setPwConfirm(e.target.value)}
+                    />
+                  </label>
+                  {pwError && (
+                    <p className="notice" role="alert">
+                      {pwError}
+                    </p>
+                  )}
+                  <div className="actions mt-4">
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={pwBusy}
+                      onClick={() => {
+                        setPwCurrent('')
+                        setPwNext('')
+                        setPwConfirm('')
+                        setPwError('')
+                        setPwEditing(false)
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button type="submit" className="primary" disabled={pwBusy}>
+                      {pwBusy ? 'Updating…' : 'Update password'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
                 <div className="actions mt-4">
                   <button
                     type="button"
                     className="secondary"
-                    disabled={pwBusy}
                     onClick={() => setModal(null)}
                   >
                     Close
                   </button>
-                  <button type="submit" className="primary" disabled={pwBusy}>
-                    {pwBusy ? 'Updating…' : 'Update password'}
-                  </button>
                 </div>
-              </form>
+              )}
             </div>
           ) : modal === 'project_info' ? (
             <div className="help">
