@@ -937,13 +937,13 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     <MotionConfig reducedMotion="user">
       <div
         data-theme={theme}
-        data-palette={portalToken ? 'forest' : 'slate'}
+        data-palette={portalToken ? 'forest' : 'sky'}
         className="cb relative isolate min-h-screen"
       >
         <header>
         <div className="containerx between">
           <div className="logo">
-            <img src={portalToken ? '/mark-forest.svg' : '/mark-slate.svg'} width={40} height={40} alt="" />
+            <img src={portalToken ? '/mark-forest.svg' : '/mark.svg'} width={40} height={40} alt="" />
             Scope<span>Wise</span>
           </div>
           <div className="workspace-nav">

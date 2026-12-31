@@ -43,59 +43,89 @@
   font: var(--type-body);
   accent-color: var(--accent);
 }
-html:has(.cb[data-palette='slate'][data-theme='light']) { background: #e7eaee; }
-html:has(.cb[data-palette='slate'][data-theme='dark']) { background: #2e292b; }
-.cb[data-palette='slate'] {
-  --mist: #c7ced7;
-  --silver: #999d9e;
-  --slate: #696d72;
-  --umber: #714a3a;
-  --graphite: #42454b;
-  --charcoal: #2e292b;
-  --canvas: color-mix(in srgb, var(--mist) 42%, white);
-  --text-primary: var(--charcoal);
-  --text-secondary: var(--graphite);
-  --border: var(--mist);
-  --field-border: var(--slate);
-  --accent: var(--umber);
+/* Profile menus are portalled to body, outside the workspace root. */
+html:has(.cb[data-palette='sky'][data-theme='light']) { background: #edf4ff; }
+html:has(.cb[data-palette='sky'][data-theme='dark']) { background: var(--midnight); }
+.cb[data-palette='sky'],
+.sw-profile-menu {
+  --canvas: #edf4ff;
+  --surface: #fff;
+  --text-primary: var(--midnight);
+  --text-secondary: #405477;
+  --border: #c5d6ef;
+  --field-border: #637da5;
+  --accent: #254f98;
+  --action: var(--midnight);
+  --on-action: var(--ice);
+  --tint: #deebff;
+  --highlight: #554392;
 }
 .cb[data-theme='dark'] {
   color-scheme: dark;
   --edge: #ffffff24;
 }
-.cb[data-palette='slate'][data-theme='dark'] {
-  --canvas: var(--charcoal);
-  --surface: var(--graphite);
-  --text-primary: #fff;
-  --text-secondary: var(--mist);
-  --border: var(--slate);
-  --field-border: var(--silver);
-  --accent: color-mix(in srgb, var(--umber) 24%, white);
-  --on-accent: var(--charcoal);
+.cb[data-palette='sky'][data-theme='dark'],
+body:has(.cb[data-theme='dark']) .sw-profile-menu {
+  color-scheme: dark;
+  --canvas: var(--midnight);
+  --surface: #112244;
+  --text-primary: var(--ice);
+  --text-secondary: #bfd1ec;
+  --border: #344e78;
+  --field-border: #809ac4;
+  --accent: var(--sky);
+  --action: var(--sky);
+  --on-action: var(--midnight);
+  --on-accent: var(--midnight);
+  --tint: #203961;
+  --highlight: var(--lavender);
 }
-.cb[data-palette='slate'][data-theme] header {
-  background: var(--charcoal);
-  border-color: var(--slate);
+.cb[data-palette='sky'][data-theme] header {
+  background: var(--surface);
+  border-bottom-color: var(--border);
 }
-.cb[data-palette='slate'] header :is(.logo, .headbtn, .mode) {
-  color: white;
+.cb[data-palette='sky'] header .logo span,
+.cb[data-palette='sky'] .cb-tile:nth-child(3) dd {
+  color: var(--highlight);
 }
-.cb[data-palette='slate'] header .logo span {
-  color: var(--mist);
+.cb[data-palette='sky'] header .mode,
+.cb[data-palette='sky'] header .headbtn[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
 }
-.cb[data-palette='slate'] header :is(.mode, .headbtn:disabled) {
-  background: var(--graphite);
-  border: 1px solid var(--slate);
+.cb[data-palette='sky'] .primary:enabled:hover {
+  background: #1e3972;
 }
-.cb[data-palette='slate'] header .mode i {
-  background: var(--mist);
+.cb[data-palette='sky'][data-theme='dark'] .primary:enabled:hover {
+  background: var(--lavender);
 }
-.cb[data-palette='slate'] header .headbtn:is(:enabled:hover, [aria-pressed='true']) {
-  background: var(--mist);
-  color: var(--charcoal);
+.cb[data-palette='sky'] header button[aria-haspopup='menu'] {
+  padding: 0;
+  min-width: 44px;
+  min-height: 44px;
 }
-.cb[data-palette='slate'] header .headbtn:focus-visible {
-  outline-color: var(--mist);
+.sw-profile-menu {
+  background: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  max-width: calc(100vw - 32px);
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
+}
+.sw-profile-menu > section {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.sw-profile-menu h3 { color: var(--text-primary); }
+.sw-profile-menu :is(p, svg, .text-gray-500) { color: var(--text-secondary); }
+.sw-profile-menu [role='separator'] { background: var(--border); }
+.sw-profile-menu :is([role='menuitem'], [role='menuitemradio']) {
+  min-height: 44px;
+}
+.sw-profile-menu :is([data-highlighted], [data-state='open'][role='menuitem']) {
+  background: var(--tint);
+  color: var(--text-primary);
 }
 /* Palette 07. Full-strength ochre and sage are accents, not body text. */
 .cb[data-palette='forest'] {
