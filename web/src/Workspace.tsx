@@ -215,7 +215,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const pending = stage?.suggestions.find((c) => c.field === active)
   const quotes = merged(focus?.evidence || [], pending?.evidence || [])
   const editing = stage?.suggestions.find(c => c.field === editor)
-  const editingParts = editing && !limited && mode === 'live' && !rows.find(r => r.field === editor)?.value
+  const editingParts = editing && mode === 'live' && !rows.find(r => r.field === editor)?.value
     ? scopeParts(editing) : []
   const editingSelection = editingParts.length ? selectedScope(editingParts, stage?.omittedScope ?? []) : null
   const questions = openQuestions(rows)
@@ -835,7 +835,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     <>
       {sourceReview.risks.map(risk => <p key={risk} className="notice">{risk}</p>)}
       <details className="decision" style={{overflowWrap:"anywhere"}} open={sourceReview.items.some(i => ['Excluded','Optional','Conditional','Future scope','Disputed'].includes(i.kind))}>
-        <summary className="rowtitle">Source review · {sourceReview.items.length} items · {gaps.length} to check</summary>
+        <summary className="rowtitle">Source review · {sourceReview.items.length} {sourceReview.items.length === 1 ? 'item' : 'items'} · {gaps.length} to check</summary>
         <div className="detail">
           <p className="small">Check these source notes against the decisions. Included notes appear separately in the brief and PDF. They do not approve features.</p>
           {sourceReview.items.map((item,i) => (
@@ -1660,7 +1660,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                 {ordered.map((r) => {
                   const c = stage.suggestions.find((x) => x.field === r.field)
                   const open = r.field === active
-                  const parts = c && !limited && mode === 'live' && !r.value ? scopeParts(c) : []
+                  const parts = c && mode === 'live' && !r.value ? scopeParts(c) : []
                   const omitted = stage.omittedScope ?? []
                   const selection = parts.length ? selectedScope(parts, omitted) : null
                   return (

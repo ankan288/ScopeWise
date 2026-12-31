@@ -36,16 +36,30 @@ export function limitedChanges(message: Message, current: Row[] = []): Change[] 
       if (cost || /^\s*(?:₹|৳|[$€£]|INR|USD)\s*[\d০-৯,.]+k?[.!]?$/i.test(s)) add('budget',s)
       if (due) add('deadline',s)
       if (assets) add('content',s)
-      if (/\b(?:ordering|orders?|payments?|checkout|pay online)\b|পেমেন্ট|অর্ডার/i.test(s)) add('commerce',s)
+      if (/\b(?:ordering|orders?|payments?|checkout|pay online|purchase|buy)\b|পেমেন্ট|অর্ডার/i.test(s)) add('commerce',s)
       if (/\bpages?\b/i.test(s) && /\b(?:home|about|services|contact|menu)\b/i.test(s)) add('pages',s)
       if (/\b(?:approve|acceptance|must work|must pass)\b/i.test(s)) add('acceptance',s)
       if (/\b(?:like|similar to|inspired by)\s+[A-Z]/.test(s)) add('style',s)
     }
   }
+  // Quote both sides separately so a reviewer can keep the conflict open.
+  const commerce = [...(found.get('commerce') ?? [])]
+  const positive = commerce.map(q => q.match(/\b(?:with|want|include|enable|allow|accept|need) (?:online |razorpay |stripe |paypal )?payments?\b/i))
+    .find(m => m && !/(?:not|never|don't|don’t)\s*$/i.test(m.input!.slice(0,m.index)))
+  const blocked = commerce.map(q => q.match(/\b(?:not be able to|cannot|can't|must not|do not|no)\s+(?:purchase|buy|pay|checkout|online purchases?)\b[^.!?\n]{0,50}/i)).find(Boolean)
   const changes: Change[] = []
   for (const [field, group] of found) {
     const quotes = [...group]
     const old = current.find(r => r.field === field)
+    if (positive && blocked && (field === 'scope' || field === 'commerce')) {
+      changes.push({
+        field, status:'disputed', value:null,
+        evidence:[positive[0], blocked[0]].map(quote => ({source:message.id,quote})),
+        reason:'Limited analysis found payment and purchase instructions that may conflict.',
+        question:'What can customers pay for if purchases are disabled?',
+      })
+      continue
+    }
     const value = quotes.join(' ')
     if (old?.value === value || old?.evidence.some(e => e.quote === value)) continue
     const previous = old?.status === 'confirmed' || old?.status === 'disputed'
@@ -64,6 +78,11 @@ export function limitedChanges(message: Message, current: Row[] = []): Change[] 
       case 'deadline':
         propose = quotes.length === 1 && date.test(value) && timing.test(value) && !/flexible/i.test(value)
         break
+      case 'commerce':
+        propose = quotes.length === 1 && /\b(?:razorpay|stripe|paypal) payments?\b/i.test(value) &&
+          /\b(?:checkout|online ordering|place orders?)\b|\bcart\b.*\border tracking\b/i.test(value) &&
+          !/\b(?:could|avoid|exclude|except|but|only|phase)\b/i.test(value)
+        break
       case 'content':
         propose = /\b(?:we|i|you|client)\s+(?:will|shall|must|need to)\b/i.test(value)
         break
@@ -74,7 +93,8 @@ export function limitedChanges(message: Message, current: Row[] = []): Change[] 
       reason:previous ? 'Check whether this changes the earlier decision before editing it.' :
         pending ? 'Limited analysis found this wording in the request. Verify it before confirming.' :
           'Limited analysis found a possible detail. Check the wording and clarify what is required.',
-      question:previous ? 'Does this change the earlier agreement?' :
+      question:field === 'commerce' && safe && !pending && /\b(?:razorpay|stripe|paypal) payments?\b/i.test(value)
+        ? 'How should customers place their orders?' : previous ? 'Does this change the earlier agreement?' :
         field === 'deadline' && !pending ? 'What exact launch date should we use?' : undefined,
     })
   }

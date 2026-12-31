@@ -101,7 +101,10 @@ export function scopeParts(change: Change): ScopePart[] {
       clauses.push(clause)
       const match = clause.match(/^(.+?\b(?:see|view|display|show|list)\s+)(.+?)(?:\s+and\s+)(.+?)[.!]?$/i)
       if (match && !/\b(?:can|must|should|book|pay|register|sign|download|buy|submit|view|see|show|display)\b/i.test(match[3])) {
-        for (const object of match.slice(2)) parts.push({label: match[1] + object, evidence})
+        const first = match[2].replace(/,$/, '')
+        const objects = [...(/\d/.test(first) ? [first] : first.split(/,\s+/)), match[3]]
+        if (objects.some(s => !s || /\b(?:should|must|can|book|pay|register|sign|download|buy|submit|view|see|show|display)\b/i.test(s))) return []
+        for (const object of objects) parts.push({label: match[1] + object, evidence})
       } else parts.push({label: clause, evidence})
     }
   }

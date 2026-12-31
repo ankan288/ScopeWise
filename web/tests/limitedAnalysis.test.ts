@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fallbackAllowed, limitedChanges, limitedNotice } from '../src/limitedAnalysis'
-import { intakeRows } from '../src/review'
+import { intakeRows, scopeParts } from '../src/review'
 import { inspectRequest } from '../src/requirements'
 
 function analyze(text:string) {
@@ -55,4 +55,37 @@ test('A reply cannot silently replace a confirmed amount', () => {
   assert.equal(change.status,'disputed')
   assert.equal(change.value,null)
   assert.equal(change.evidence[0].source,'m1')
+})
+
+test('Gym lists keep three independently reviewable features and the original quotes', () => {
+  const text = 'Build a website for my gym. Members should be able to see our opening hours, available fitness classes and trainer profiles.'
+  const out = analyze(text)
+  assert.equal(out.scope.value, text)
+  assert.equal(scopeParts(out.scope).length, 4)
+  assert.ok(inspectRequest([{id:'m0',text}], intakeRows(text), [out.scope]).items.every(i => i.covered))
+  assert.equal(analyze('Make me a good website.').scope.status,'unclear')
+  const restaurant = 'I need a website for my restaurant where customers can view our menu and location.'
+  assert.equal(analyze(restaurant).scope.value,restaurant)
+})
+
+test('Named payments preserve ordering features and avoid assuming checkout', () => {
+  const text = 'Build a responsive e-commerce website for my clothing store with 100 products, Razorpay payments, customer login, cart and order tracking. My budget is ₹80,000. Launch by February 15, 2027. I will provide product photos and descriptions.'
+  const out = analyze(text)
+  assert.match(out.commerce.value!,/Razorpay payments/)
+  assert.match(out.budget.value!,/₹80,000/)
+  assert.match(out.deadline.value!,/February 15, 2027/)
+  assert.match(out.content.value!,/photos/)
+  assert.equal(analyze('Include Razorpay payments.').commerce.status,'unclear')
+  assert.equal(analyze('Optional Stripe payments and checkout.').commerce.status,'unclear')
+})
+
+test('Limited mode keeps conflicting instructions open with two exact quotes', () => {
+  const out = analyze('I want an e-commerce website with online payments, but customers should not be able to purchase anything online.')
+  for (const row of [out.scope,out.commerce]) {
+    assert.equal(row.status,'disputed')
+    assert.equal(row.evidence.length,2)
+    assert.match(row.evidence[0].quote,/online payments/)
+    assert.match(row.evidence[1].quote,/purchase/)
+  }
+  assert.notEqual(analyze('I do not want online payments. No online purchases.').commerce.status,'disputed')
 })
