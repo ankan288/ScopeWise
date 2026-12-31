@@ -154,13 +154,15 @@ export const UserDropdown = ({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+          className="inline-flex items-center justify-center p-0 border-0 bg-transparent rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
           aria-label={triggerLabel}
           title={triggerLabel}
         >
-          <Avatar className="cursor-pointer size-9 border border-white dark:border-gray-700 shadow-sm">
+          <Avatar className="cursor-pointer size-9 border border-white/80 dark:border-gray-600 shadow-sm">
             {user.avatar ? <AvatarImage src={user.avatar} alt={user.name} /> : null}
-            <AvatarFallback>{user.initials}</AvatarFallback>
+            <AvatarFallback className="bg-slate-100 text-slate-800 font-semibold">
+              {user.initials}
+            </AvatarFallback>
           </Avatar>
         </button>
       </DropdownMenuTrigger>
