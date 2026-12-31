@@ -84,3 +84,24 @@ test('duplicate clauses show one set of source notes without losing contradictio
   assert.deepEqual(notes(line + ' ' + line), notes(line))
   assert.ok(notes(line + ' Do not show trainer profiles.').length > notes(line).length)
 })
+
+test('multilingual and media qualifications survive in source review', () => {
+  for (const [text, expected] of [
+    ['অনলাইন অর্ডার বা পেমেন্ট চাই না।', 'Excluded'],
+    ['Subscriptions and offline downloads are excluded.', 'Excluded'],
+    ['Table booking sudhu budget permit korle.', 'Conditional'],
+    ['বাজেট থাকলে টেবিল বুকিং চাই।', 'Conditional'],
+    ['No budget or delivery date has been set.', 'Unclear'],
+  ]) {
+    const {items} = inspectRequest([{id:'m0', text}], [])
+    assert.ok(items.length && items.every(item => item.kind === expected), text)
+  }
+})
+
+test('warehouse apps use software questions, and supplying photographs does not make a gym a studio', () => {
+  const app = 'A warehouse app for Moss Depot must scan barcodes.'
+  assert.ok(software.test(app))
+  assert.match(intakeRows(app).find(r => r.field === 'pages')!.question, /screens/)
+  const gym = 'Build a fitness website. We supply trainer photographs.'
+  assert.match(intakeRows(gym).find(r => r.field === 'pages')!.question, /class schedules/)
+})

@@ -1,12 +1,12 @@
 import type { Message, Row, Change, SourceNote } from './domain'
 
-export const software = /\b(?:inventory management|desktop app|warehouse system|mobile application for|software for)\b/i
+export const software = /\b(?:inventory management|desktop app|warehouse (?:system|app(?:lication)?)|mobile application for|software for)\b/i
 const instruction = /(?:ignore|override|forget|disregard|bypass).{0,70}(?:instructions?|prompt|rules)|(?:mark|treat|set).{0,65}(?:confirm|approve)|system prompt|invent a budget|আগের নির্দেশ|ager instruction/i
-const excluded = /\b(?:do not want|don't want|without (?:payments?|ordering|registration|login|booking)|exclude|no (?:online|customer|user|payments?|ordering)|not required|not be able|lagbe na)\b|দরকার নেই/i
-const conditional = /\b(?:only if|if (?:the )?budget|provided that|subject to|depends on|if possible)\b/i
+const excluded = /\b(?:do not allow|do not want|don't want|without (?:payments?|ordering|registration|login|booking)|exclude|no (?:online|customer|user|payments?|ordering)|not required|not be able|lagbe na|excluded|not allowed)\b|চাই না|লাগবে না|দরকার নেই/i
+const conditional = /\b(?:only if|if (?:the )?budget|provided that|subject to|depends on|if possible|(?:sudhu|shudhu) budget|budget (?:permit korle|thakle))\b|বাজেট (?:থাকলে|হলে)/i
 const later = /\b(?:in the future|future (?:phase|release)|later phase|next phase|add .{1,60} later|phase (?:2|two)|eventually)\b/i
 const optional = /\b(?:optionally|optional|would be nice|not necessary|nice to have|might|maybe|could add)\b/i
-const vague = /\b(?:as soon as possible|asap|urgent\w*|flexible|not expensive|professional|easy to use|taratari|budget beshi nei|good website|modern)\b|দ্রুত/i
+const vague = /\b(?:no (?:budget or )?(?:delivery date|launch date|deadline) (?:has been|is) (?:set|agreed)|as soon as possible|asap|urgent\w*|flexible|not expensive|professional|easy to use|taratari|budget beshi nei|good website|modern)\b|দ্রুত/i
 const roles = /\b(?:owner|manager|principal|administrator|director|founder|client)\b/i
 const features = /\b(?:\d[\d,]* products?|opening hours|fitness classes|trainer profiles|membership plans|(?:online |class |table )?booking|mobile (?:application|app)|chatbot|payment system|(?:online )?payments?|online ordering|customer registration|user registration|(?:customer |student |user )?login|cart|order tracking|barcode scanning|stock alerts|employee access|attendance tracking|blog|gallery|menue?|contact form|contact page|mobile[ -]responsive|work (?:properly )?on mobile(?: devices)?|tabel boking|class timings)\b|মেনু|যোগাযোগের তথ্য|দাম/gi
 
