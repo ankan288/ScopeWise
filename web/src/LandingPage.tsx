@@ -101,7 +101,7 @@ export function LandingPage({
             className="logo"
             onClick={(event) => navigate(event, 'landing')}
           >
-            <img src="/mark.svg" width={40} height={40} alt="" />
+            <img src={page === 'landing' ? '/scopewise-home.webp' : '/mark.svg'} width={40} height={40} alt="" />
             Scope<span>Wise</span>
           </a>
 
