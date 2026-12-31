@@ -1,8 +1,9 @@
+import { Skeleton } from './Feedback'
 import { Component, type ReactNode } from 'react'
 
 export function PageLoading() {
-  return <main className="containerx" style={{ paddingTop: 80, textAlign: 'center' }} role="status">
-    <p className="sub">Loading ScopeWise…</p>
+  return <main className="containerx" style={{ paddingTop: 80 }}>
+    <Skeleton label="Loading ScopeWise…" />
   </main>
 }
 

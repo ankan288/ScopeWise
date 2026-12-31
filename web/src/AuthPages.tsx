@@ -38,16 +38,23 @@ export function LoginPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [invalid, setInvalid] = useState('')
+  function flag(field: string, message: string) {
+    setInvalid(field)
+    setError(message)
+    document.getElementById(field)?.focus()
+  }
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    setInvalid('')
     setError('')
     const cleanEmail = email.trim()
     if (!EMAIL_RE.test(cleanEmail)) {
-      setError('Enter a valid email address.')
+      flag('auth-email', 'Enter a valid email address.')
       return
     }
     if (!password) {
-      setError('Enter your password.')
+      flag('auth-password', 'Enter your password.')
       return
     }
     setBusy(true)
@@ -101,6 +108,9 @@ export function LoginPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
                     type="email"
                     autoComplete="email"
                     placeholder="you@company.com"
+                    id="auth-email"
+                    aria-invalid={invalid === 'auth-email' && !!error}
+                    aria-describedby={invalid === 'auth-email' && error ? 'auth-error' : undefined}
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value)
@@ -122,6 +132,9 @@ export function LoginPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     placeholder="Enter your password"
+                    id="auth-password"
+                    aria-invalid={invalid === 'auth-password' && !!error}
+                    aria-describedby={invalid === 'auth-password' && error ? 'auth-error' : undefined}
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value)
@@ -144,7 +157,7 @@ export function LoginPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
               </label>
 
               {error && (
-                <p role="alert" className="notice auth-error">
+                <p id="auth-error" role="alert" className="notice auth-error">
                   {error}
                 </p>
               )}
@@ -193,6 +206,12 @@ export function RegisterPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
   const [showConfirm, setShowConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [invalid, setInvalid] = useState('')
+  function flag(field: string, message: string) {
+    setInvalid(field)
+    setError(message)
+    document.getElementById(field)?.focus()
+  }
 
   const pwError = password ? validatePassword(password) : ''
   const mismatchError =
@@ -202,25 +221,26 @@ export function RegisterPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    setInvalid('')
     setError('')
     const cleanName = fullName.trim()
     const cleanEmail = email.trim()
 
     if (!cleanName) {
-      setError('Enter your full name.')
+      flag('auth-name', 'Enter your full name.')
       return
     }
     if (!EMAIL_RE.test(cleanEmail)) {
-      setError('Enter a valid email address.')
+      flag('auth-email', 'Enter a valid email address.')
       return
     }
     const strengthErr = validatePassword(password)
     if (strengthErr) {
-      setError(strengthErr)
+      flag('auth-password', strengthErr)
       return
     }
     if (password !== confirmPassword) {
-      setError('Passwords do not match.')
+      flag('auth-confirm', 'Passwords do not match.')
       return
     }
 
@@ -287,6 +307,9 @@ export function RegisterPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
                   autoComplete="name"
                   placeholder="Asha Rao"
                   maxLength={120}
+                  id="auth-name"
+                  aria-invalid={invalid === 'auth-name' && !!error}
+                  aria-describedby={invalid === 'auth-name' && error ? 'auth-error' : undefined}
                   value={fullName}
                   onChange={(e) => {
                     setFullName(e.target.value)
@@ -307,6 +330,9 @@ export function RegisterPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
                   autoComplete="email"
                   placeholder="you@company.com"
                   maxLength={254}
+                  id="auth-email"
+                  aria-invalid={invalid === 'auth-email' && !!error}
+                  aria-describedby={invalid === 'auth-email' && error ? 'auth-error' : undefined}
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value)
@@ -327,6 +353,9 @@ export function RegisterPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
                   autoComplete="new-password"
                   placeholder="At least 8 characters, letter & number"
                   maxLength={128}
+                  id="auth-password"
+                  aria-invalid={invalid === 'auth-password' && !!error}
+                  aria-describedby={invalid === 'auth-password' && error ? 'auth-error' : undefined}
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value)
@@ -362,6 +391,9 @@ export function RegisterPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
                   autoComplete="new-password"
                   placeholder="Re-enter your password"
                   maxLength={128}
+                  id="auth-confirm"
+                  aria-invalid={invalid === 'auth-confirm' && !!error}
+                  aria-describedby={invalid === 'auth-confirm' && error ? 'auth-error' : undefined}
                   value={confirmPassword}
                   onChange={(e) => {
                     setConfirmPassword(e.target.value)
@@ -387,7 +419,7 @@ export function RegisterPage({ onSuccess, onSwitch, onBackHome }: AuthProps) {
             </label>
 
             {error && (
-              <p role="alert" className="notice auth-error">
+              <p id="auth-error" role="alert" className="notice auth-error">
                 {error}
               </p>
             )}

@@ -1546,3 +1546,121 @@ label {
     display: none;
   }
 }
+
+/* Keep space for the scrollbar as pages and async panels change height. */
+html { scrollbar-gutter: stable; }
+.sw-view, .sw-view :is(.layout, .dash-grid, .heading, .dash-card .between) > * {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.sw-view .dash-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.sw-view .dash-card { min-height: 178px; }
+.sw-view .dash-card > :last-child { margin-top: auto; }
+.sw-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sw-loading { min-height: 240px; color: var(--cb-muted, var(--dim)); font-weight: 600; }
+.sw-blocks {
+  margin-block: 18px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+}
+.sw-blocks > div {
+  padding: 24px;
+  min-height: 178px;
+  background: var(--cb-glass-2, white);
+  border: 1px solid var(--cb-line, var(--line));
+  border-radius: 22px;
+}
+.sw-blocks i {
+  display: block;
+  height: 12px;
+  border-radius: 8px;
+  margin-bottom: 14px;
+  background: currentColor;
+  opacity: .14;
+}
+.sw-blocks i:first-child { width: 58%; height: 22px; margin-bottom: 24px; }
+.sw-blocks i:last-child { width: 75%; }
+.sw-empty {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: clamp(22px, 5vw, 52px);
+}
+.sw-empty > svg { color: var(--cb-primary-ink); }
+.sw-empty h2, .sw-empty p { margin: 0; }
+.sw-notices {
+  position: fixed;
+  inset: auto 14px calc(18px + env(safe-area-inset-bottom));
+  z-index: 100;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+}
+.sw-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--cb-pill);
+  color: var(--cb-on-pill);
+  padding: 7px 9px 7px 16px;
+  box-shadow: 0 8px 30px #081b3426;
+  border-radius: 16px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.sw-toast button {
+  pointer-events: auto;
+  width: 36px;
+  height: 36px;
+  color: inherit;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  border: 0;
+}
+.auth-form input[aria-invalid=true] { border-color: #b32635; box-shadow: 0 0 0 3px #b326351a; }
+.cb[data-theme=dark] { color-scheme: dark; --dim: var(--cb-muted); --line: var(--cb-line-2); }
+.cb[data-theme=dark] :is(header, .modal, .entrybox, select option) {
+  background: var(--cb-surface);
+  color: var(--cb-text);
+}
+.cb[data-theme=dark] :is(.logo, .headbtn, .heading h1, h2, h3, label, .plain, .sample) { color: var(--cb-text); }
+.cb[data-theme=dark] :is(.notice, .sample) { background: var(--cb-primary-soft); color: var(--cb-text); }
+.cb[data-theme=dark] :is(.small, .sub, .heading p) { color: var(--cb-muted); }
+@media (max-width: 580px) {
+  .sw-actions { width: 100%; }
+  .sw-actions button { flex: 1 1 130px; min-height: 44px; padding-inline: 8px; }
+  .sw-view .heading > .flex { flex-wrap: wrap; }
+  .sw-view .heading > .flex button { flex: 1 1 auto; }
+  .auth-card { padding: 22px 18px; }
+  .sw-blocks > div:nth-child(3) { display: none; }
+}
+@keyframes sw-enter { from { opacity: .35; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes sw-pulse { to { opacity: .27; } }
+@media (prefers-reduced-motion: no-preference) {
+  .sw-view, .auth-main, .sw-toast { animation: sw-enter 180ms ease-out; }
+  .sw-blocks i { animation: sw-pulse 880ms ease-in-out infinite alternate; }
+}
+html:has(.cb[data-theme=dark]) { background: #0c1216; color-scheme: dark; }
+.cb[data-theme=dark] { --pending-ink: #ffd290; }
+.cb[data-theme=dark] :is(dialog, .diff-row, .excerpt, .guide, .detail blockquote, .creep-card) {
+  background: var(--cb-surface);
+  border-color: var(--cb-line-2);
+  color: var(--cb-text);
+}
+.cb[data-theme=dark] :is(.conversation p, .brief p, .step p, .qtext, .tabs button.chosen, .logo span) {
+  color: var(--cb-text);
+}
+.cb[data-theme=dark] :is(.active .rowtitle, .rowtitle:hover, .headbtn:hover) {
+  background: var(--cb-primary-soft);
+}
+.cb[data-theme=dark] mark { color: #352900; }
+.cb[data-theme=dark] .red { color: #ffabb4; }
+@media (max-width: 480px) {
+  .cb header > .containerx { height: auto; min-height: 64px; padding-block: 8px; flex-wrap: wrap; gap: 4px; }
+  .cb header > .containerx > .flex { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+  .cb header .headbtn { min-width: 32px; min-height: 40px; }
+  .cb header .logo { margin-right: 6px; }
+}
