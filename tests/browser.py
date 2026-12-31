@@ -290,7 +290,8 @@ try:
             assert not errors, errors
             # Reproduce a provider cooldown returned by the async job, then a
             # failed retry. Use the signed-in test context without live API keys.
-            limited = page.context.new_page()
+            limited_context = browser.new_context(storage_state=page.context.storage_state())
+            limited = limited_context.new_page()
             limited.set_viewport_size({"width": 385, "height": 830})
             limited.route("**/health", lambda route: route.fulfill(json={"mode":"live","live_ready":True}))
             limited.route("**/v1/analyze", lambda route: route.fulfill(
@@ -315,7 +316,7 @@ try:
             limited.get_by_role("button", name="Retry analysis", exact=True).click()
             expect(limited.locator("body")).to_contain_text("Retry failed")
             expect(budget).to_contain_text("confirmed", ignore_case=True)
-            limited.close()
+            limited_context.close()
             print(
                 "PASS | browser journey, clipboard, history, conflict, manual, mobile, outage, refresh",
                 flush=True,
