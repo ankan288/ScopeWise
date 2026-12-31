@@ -392,6 +392,10 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
           reset()
           setDashboard(true)
         }
+        if (projects.length === 1) {
+          setDashFilters([])
+          setDashQuery('')
+        }
         notify('Project deleted')
       } catch (err) {
         setProjects(projects)
@@ -1229,7 +1233,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                     </div>
                   </section>
                 )}
-                <div className="mt-6 flex flex-col gap-3">
+                {projects.length > 0 && <div className="mt-6 flex flex-col gap-3">
                   <input
                     type="search"
                     placeholder="Search projects or clients…"
@@ -1242,7 +1246,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                     setFilters={setDashFilters}
                     clients={projects.some(p=>!p.client_name) ? [...uniqueClients, 'Unassigned client'] : uniqueClients}
                   />
-                </div>
+                </div>}
                 {!filtered.length ? (
                   <div className="card mt-4 sw-empty">
                     <FolderKanban aria-hidden="true" size={32} />
@@ -1287,7 +1291,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                           </span>
                         </div>
                         {(p.pending_approvals || 0) > 0 && (
-                          <p className="small" style={{ color: '#92400e' }}>
+                          <p className="small" style={{ color: 'var(--pending-ink, #92400e)' }}>
                             {p.pending_approvals} pending client{' '}
                             {p.pending_approvals === 1
                               ? 'approval'

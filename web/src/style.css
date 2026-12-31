@@ -1643,3 +1643,24 @@ html { scrollbar-gutter: stable; }
   .sw-view, .auth-main, .sw-toast { animation: sw-enter 180ms ease-out; }
   .sw-blocks i { animation: sw-pulse 880ms ease-in-out infinite alternate; }
 }
+html:has(.cb[data-theme=dark]) { background: #0c1216; color-scheme: dark; }
+.cb[data-theme=dark] { --pending-ink: #ffd290; }
+.cb[data-theme=dark] :is(dialog, .diff-row, .excerpt, .guide, .detail blockquote, .creep-card) {
+  background: var(--cb-surface);
+  border-color: var(--cb-line-2);
+  color: var(--cb-text);
+}
+.cb[data-theme=dark] :is(.conversation p, .brief p, .step p, .qtext, .tabs button.chosen, .logo span) {
+  color: var(--cb-text);
+}
+.cb[data-theme=dark] :is(.active .rowtitle, .rowtitle:hover, .headbtn:hover) {
+  background: var(--cb-primary-soft);
+}
+.cb[data-theme=dark] mark { color: #352900; }
+.cb[data-theme=dark] .red { color: #ffabb4; }
+@media (max-width: 480px) {
+  .cb header > .containerx { height: auto; min-height: 64px; padding-block: 8px; flex-wrap: wrap; gap: 4px; }
+  .cb header > .containerx > .flex { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+  .cb header .headbtn { min-width: 32px; min-height: 40px; }
+  .cb header .logo { margin-right: 6px; }
+}
