@@ -2,6 +2,7 @@
 from io import BytesIO
 from pathlib import Path
 import os
+import secrets
 import sys
 
 import httpx
@@ -45,6 +46,8 @@ def acknowledge(url, headers, json, **kwargs):
 
 
 if __name__ == "__main__":
+    # Keep one private session key for the lifetime of this PostgreSQL browser fixture.
+    os.environ["SESSION_SECRET"] = secrets.token_urlsafe(32)
     os.environ.update({name:"fixture" for name in files.SETTINGS})
     os.environ.update(RESEND_API_KEY="fixture", RESEND_FROM="demo@example.org",
                       PUBLIC_APP_URL="https://ui.example.org")
