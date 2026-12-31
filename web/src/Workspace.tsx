@@ -2478,6 +2478,18 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                   >
                     Close
                   </button>
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={working}
+                    onClick={() => {
+                      setModal(null)
+                      logout()
+                    }}
+                  >
+                    <LogOut />
+                    <span>Log out</span>
+                  </button>
                 </div>
               )}
             </div>
