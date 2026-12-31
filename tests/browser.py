@@ -120,6 +120,18 @@ try:
 
         try:
             page.goto(base)
+            expect(page.locator(".glass-render")).to_be_visible()
+            click("Try an example")
+            page.wait_for_function("Number(getComputedStyle(document.querySelector('.sw-day')).opacity) > 0.95")
+            click("Review the brief")
+            say("Online payments")
+            click("Preview the change")
+            say("Revised quote · ₹35,000")
+            click("Approve sample")
+            say("Sample approved")
+            click("Replay")
+            expect(btn("Review the brief")).to_be_visible()
+            page.evaluate("window.scrollTo(0, 0)")
             register_owner(page, check_login=True)
             if recording:
                 session = page.context.storage_state()
