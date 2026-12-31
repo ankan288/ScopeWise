@@ -17,6 +17,7 @@ import {
   ProjectFilters,
   type ProjectFilter,
 } from '@/components/ui/filters'
+import { UserDropdown } from '@/components/ui/user-dropdown'
 import {
   Check,
   CircleHelp,
@@ -147,6 +148,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const [pwError, setPwError] = useState('')
   const [pwSuccess, setPwSuccess] = useState('')
   const [pwEditing, setPwEditing] = useState(false)
+  const [userStatus, setUserStatus] = useState<'online' | 'focus' | 'offline'>('online')
   const [mode, setMode] = useState<Mode>('loading')
   const [history, setHistory] = useState<Snapshot[]>([])
   const draftKey = `scopewise.draft.${authUser?.id || 'local'}`
@@ -992,22 +994,44 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
             )}
             {authUser && !portalToken && (
               <>
-                <button
-                  className="headbtn"
-                  onClick={() => {
-                    setPwCurrent('')
-                    setPwNext('')
-                    setPwConfirm('')
-                    setPwError('')
-                    setPwSuccess('')
-                    setPwEditing(false)
-                    setModal('profile')
+                <UserDropdown
+                  user={{
+                    name: authUser.full_name,
+                    username: authUser.email,
+                    initials:
+                      authUser.full_name
+                        .trim()
+                        .split(/\s+/)
+                        .map((p) => p[0])
+                        .slice(0, 2)
+                        .join('')
+                        .toUpperCase() || 'U',
+                    status: userStatus,
                   }}
-                  title="Profile"
-                  aria-label="Profile"
-                >
-                  <UserCircle />
-                </button>
+                  selectedStatus={userStatus}
+                  onStatusChange={(s) =>
+                    setUserStatus(s as 'online' | 'focus' | 'offline')
+                  }
+                  onAction={(action) => {
+                    if (action === 'profile' || action === 'change-password') {
+                      setPwCurrent('')
+                      setPwNext('')
+                      setPwConfirm('')
+                      setPwError('')
+                      setPwSuccess('')
+                      setPwEditing(action === 'change-password')
+                      setModal('profile')
+                    } else if (action === 'appearance') {
+                      setTheme(theme === 'dark' ? 'light' : 'dark')
+                    } else if (action === 'help') {
+                      setModal('help')
+                    } else if (action === 'logout') {
+                      logout()
+                    } else if (action === 'upgrade' || action === 'referrals') {
+                      notify('Coming soon')
+                    }
+                  }}
+                />
                 <button
                   className="headbtn"
                   onClick={logout}
