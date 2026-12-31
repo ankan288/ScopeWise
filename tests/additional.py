@@ -71,6 +71,15 @@ try:
         def say(text):
             expect(page.get_by_text(text, exact=True).last).to_be_visible()
 
+        def check_controls(screen):
+            undersized = screen.locator(".cb").evaluate("""root =>
+                [...root.querySelectorAll('button, a, summary, select')]
+                  .filter(el => el.getClientRects().length && (el.offsetWidth < 44 || el.offsetHeight < 44))
+                  .map(el => el.getAttribute('aria-label') || el.textContent)
+            """)
+            assert not undersized, undersized
+            assert screen.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
         def review(v, actions, count):
             if v > 1:
                 click("Add reply")
@@ -106,6 +115,10 @@ try:
             say("Demo mode")
             page.emulate_media(color_scheme="light", reduced_motion="reduce")
             page.reload()
+            click("Colour palette")
+            click("Ocean")
+            expect(page.locator(".cb")).to_have_attribute("data-palette", "ocean")
+            check_controls(page)
             click("Switch to dark theme")
             page.reload()
             expect(page.locator(".cb")).to_have_attribute("data-theme", "dark")
@@ -113,9 +126,12 @@ try:
             click("Projects")
             expect(btn("Start a brief")).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth<=360")
+            check_controls(page)
             snap("empty-dashboard-dark")
             click("Start a brief")
             click("Switch to light theme")
+            click("Colour palette")
+            click("Pastel")
             page.set_viewport_size({"width": 1440, "height": 940})
             print("Form focus, theme persistence and mobile empty state passed", flush=True)
             page.get_by_text("Import a message or voice note", exact=True).click()
@@ -220,6 +236,11 @@ try:
             print("Client invitation with simulated Resend passed", flush=True)
             click("Close")
             click("Projects")
+            check_controls(page)
+            click("Filter")
+            click("Status")
+            click("Draft")
+            click("Remove Status filter")
             reminder = page.get_by_role("link", name="Draft reminder")
             href = unquote(reminder.get_attribute("href"))
             assert href.startswith("mailto:asha@example.org?") and pending in href
@@ -246,6 +267,8 @@ try:
                 if action == "Request changes":
                     client.get_by_text("Review individual requirements", exact=True).click()
                     client.locator("select").first.select_option("Revise")
+                client.set_viewport_size({"width": 360, "height": 800})
+                check_controls(client)
                 client.get_by_label("Notes or requested changes").fill(note)
                 client.get_by_role("button", name=action, exact=True).click()
                 expect(client.locator("body")).to_contain_text(result)

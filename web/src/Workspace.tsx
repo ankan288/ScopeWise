@@ -1,3 +1,4 @@
+import './workspace.css'
 import { inspectRequest, software } from './requirements'
 import { intakeRows, reviewLabel, reviewQuestion, prioritize, suggestionCount, scopeParts, selectedScope } from './review'
 import { Skeleton, useAppearance, useToast } from './Feedback'
@@ -7,10 +8,8 @@ import Impact from './Impact'
 import { useState, useRef, useEffect } from 'react'
 import { MotionConfig } from 'motion/react'
 import {
-  CORBEL_STYLE,
   KpiTile,
   PaletteBar,
-  ReadinessGauge,
   type CorbelPalette,
   type CorbelTheme,
 } from '@/components/ui/corbel-primitives'
@@ -21,6 +20,9 @@ import {
 import {
   Check,
   CircleHelp,
+  Users,
+  Clock,
+  Search,
   RotateCcw,
   ArrowRight,
   Plus,
@@ -857,19 +859,13 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
         data-palette={palette}
         className="cb relative isolate min-h-screen"
       >
-        <style>{CORBEL_STYLE}</style>
-        <div className="cb-mesh" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </div>
         <header>
         <div className="containerx between">
           <div className="logo">
             <img src="/mark.svg" width={40} height={40} alt="" />
             Scope<span>Wise</span>
           </div>
-          <div className="flex gap-4 items-center">
+          <div className="workspace-nav">
             <span
               className={
                 'mode ' +
@@ -890,6 +886,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                 }}
                 disabled={busy || working}
                 aria-label="Projects"
+                aria-pressed={dashboard}
               >
                 <FolderKanban />
                 <span>Projects</span>
@@ -947,10 +944,10 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
           </p>
         )}
         {portalToken && modal !== 'portal' ? (
-          <section className="card" style={{ maxWidth: 760, margin: '0 auto' }}>
+          <section className="card client-review">
             <div className="between wrap gap-3 mb-4">
               <div>
-                <p className="small">CLIENT APPROVAL PORTAL</p>
+                <p className="small">Client approval portal</p>
                 <h1>{portalData?.title || 'Project brief'}</h1>
               </div>
               {portalData && (
@@ -1026,10 +1023,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                     This version is closed. Ask the owner for the current link.
                   </p>
                 ) : portalData.status === 'pending' ? (
-                  <div
-                    className="mt-6"
-                    style={{ borderTop: '1px solid #e6e7f0', paddingTop: 18 }}
-                  >
+                  <div className="sign-off">
                     <h3>Sign off on Version {portalData.version}</h3>
                     <label>
                       Your name
@@ -1152,8 +1146,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                   <div>
                     <h1>Project dashboard</h1>
                     <p>
-                      Manage clients, active briefs, and pending client
-                      approvals.
+                      Open a brief or check who still needs to sign off.
                     </p>
                   </div>
                   <div className="flex gap-3">
@@ -1165,7 +1158,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                       Back to workspace
                     </button>
                     <button
-                      className="primary"
+                      className={projects.length ? "primary" : "secondary"}
                       disabled={working}
                       onClick={() => {
                         if (
@@ -1188,98 +1181,29 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                     <button className="secondary" onClick={loadProjects}>Try again</button>
                   </div>
                 ) : <>
-                <div className="kpi-grid">
-                  <KpiTile
-                    tone="sky"
-                    label="Projects"
-                    value={projects.length}
-                    sub="Saved briefs"
-                    icon={<FolderKanban size={16} />}
-                  />
-                  <KpiTile
-                    tone="mint"
-                    label="Clients"
-                    value={uniqueClients.length}
-                    sub="Active accounts"
-                  />
-                  <KpiTile
-                    tone="lemon"
-                    label="Pending approvals"
-                    value={pendingApprovals.length}
-                    sub="Awaiting sign-off"
-                  />
-                  <KpiTile
-                    tone="coral"
-                    label="Approved"
-                    value={approvedCount}
-                    sub="Signed-off briefs"
-                    icon={<ShieldCheck size={16} />}
-                  />
-                </div>
-                {!!projects.length && <p className="notice mt-4">
+                {projects.length > 0 && <>
+                  <dl className="kpi-grid" aria-label="Project totals">
+                    <KpiTile label="Projects" value={projects.length} icon={<FolderKanban />} />
+                    <KpiTile label="Clients" value={uniqueClients.length} icon={<Users />} />
+                    <KpiTile label="Pending approvals" value={pendingApprovals.length} icon={<Clock />} />
+                    <KpiTile label="Approved" value={approvedCount} icon={<ShieldCheck />} />
+                  </dl>
+                  <details className="metrics">
+                    <summary>Approval and revision details</summary>
+                    <p className="small">
                   {Math.round(100*approvedCount/projects.length)}% approved · {projects.filter(p=>p.changes_requested).length} awaiting changes · {projects.reduce((sum,p)=>sum+p.version-1,0)} revisions · {pendingApprovals.filter(p=>Date.parse(p.expires_at)-Date.now()<86400000).length} reviews due within 24 hours
-                </p>}
-                {!!pendingApprovals.length && (
-                  <section className="card mt-4" aria-label="Pending approvals">
-                    {localLink(portalBaseUrl) && (
-                      <p className="notice">
-                        Local links work on this computer only. Use a hosted
-                        workspace for remote review.
-                      </p>
-                    )}
-                    <h2 className="mb-3">
-                      Pending client approvals ({pendingApprovals.length})
-                    </h2>
-                    <div className="pending-list">
-                      {pendingApprovals.map((a) => (
-                        <div className="pending-row" key={a.token}>
-                          <div>
-                            <b>
-                              {a.project_title} · Version {a.version}
-                            </b>
-                            <p className="small">
-                              {a.client_name || 'Unassigned client'}
-                              {a.client_email ? ` (${a.client_email})` : ''} ·
-                              Due {new Date(a.expires_at).toLocaleString()}
-                            </p>
-                          </div>
-                          <div className="flex gap-2 flex-wrap">
-                            <CopyButton
-                              label="Copy link"
-                              text={portalLink(portalBaseUrl, a.token)}
-                            />
-                            {a.client_email && <a className="secondary" href={'mailto:'+encodeURIComponent(a.client_email)+'?subject=Review%20reminder&body='+encodeURIComponent('Please review '+a.project_title+' by '+new Date(a.expires_at).toLocaleString()+' '+portalLink(portalBaseUrl,a.token))}>Draft reminder</a>}
-                            <button className="secondary" disabled={working} onClick={()=>{
-                              if(confirm('Disable this approval link?'))projectAction(async()=>{
-                                await request('/v1/portal/'+a.token+'/revoke',AbortSignal.timeout(10000),{})
-                                const res=await request('/v1/projects',AbortSignal.timeout(10000))
-                                setProjects(res.projects);setPendingApprovals(res.pending_approvals)
-                              })
-                            }}>Revoke link</button>
-                            <button
-                              className="primary"
-                              onClick={() => {
-                                setPortalToken(a.token)
-                                setDashboard(false)
-                              }}
-                            >
-                              <ExternalLink />
-                              Open portal
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-                {projects.length > 0 && <div className="mt-6 flex flex-col gap-3">
+                    </p>
+                  </details>
+                </>}
+                {projects.length > 0 && <div className="project-tools">
+                  <label className="project-search"><Search aria-hidden="true" />
                   <input
                     type="search"
                     placeholder="Search projects or clients…"
                     value={dashQuery}
                     onChange={(e) => setDashQuery(e.target.value)}
                     aria-label="Search projects or clients"
-                  />
+                  /></label>
                   <ProjectFilters
                     filters={dashFilters}
                     setFilters={setDashFilters}
@@ -1351,7 +1275,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                         </p>
                         <div className="between mt-2">
                           <button
-                            className="primary"
+                            className="secondary"
                             disabled={working}
                             onClick={() => openProject(p.id)}
                           >
@@ -1369,6 +1293,59 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                       </div>
                     ))}
                   </div>
+                )}
+                {!!pendingApprovals.length && (
+                  <section className="card mt-4" aria-label="Pending approvals">
+                    {localLink(portalBaseUrl) && (
+                      <p className="notice">
+                        Local links work on this computer only. Use a hosted
+                        workspace for remote review.
+                      </p>
+                    )}
+                    <h2 className="mb-3">
+                      Pending client approvals ({pendingApprovals.length})
+                    </h2>
+                    <div className="pending-list">
+                      {pendingApprovals.map((a) => (
+                        <div className="pending-row" key={a.token}>
+                          <div>
+                            <b>
+                              {a.project_title} · Version {a.version}
+                            </b>
+                            <p className="small">
+                              {a.client_name || 'Unassigned client'}
+                              {a.client_email ? ` (${a.client_email})` : ''} ·
+                              Due {new Date(a.expires_at).toLocaleString()}
+                            </p>
+                          </div>
+                          <div className="flex gap-2 flex-wrap">
+                            <CopyButton
+                              label="Copy link"
+                              text={portalLink(portalBaseUrl, a.token)}
+                            />
+                            {a.client_email && <a className="secondary" href={'mailto:'+encodeURIComponent(a.client_email)+'?subject=Review%20reminder&body='+encodeURIComponent('Please review '+a.project_title+' by '+new Date(a.expires_at).toLocaleString()+' '+portalLink(portalBaseUrl,a.token))}>Draft reminder</a>}
+                            <button className="secondary" disabled={working} onClick={()=>{
+                              if(confirm('Disable this approval link?'))projectAction(async()=>{
+                                await request('/v1/portal/'+a.token+'/revoke',AbortSignal.timeout(10000),{})
+                                const res=await request('/v1/projects',AbortSignal.timeout(10000))
+                                setProjects(res.projects);setPendingApprovals(res.pending_approvals)
+                              })
+                            }}>Revoke link</button>
+                            <button
+                              className="secondary"
+                              onClick={() => {
+                                setPortalToken(a.token)
+                                setDashboard(false)
+                              }}
+                            >
+                              <ExternalLink />
+                              Open portal
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
                 )}
                 </>}
               </>
@@ -1393,26 +1370,32 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                   : 'Turn a client’s message into a clear project brief you can both approve.'}
               </p>
             </div>
-              {!busy && <Intake live={mode === 'live'} append={value => {setText(prev => [prev,value].filter(Boolean).join('\n'));setError('')}}/>}
+
             <div className="layout intake">
-              <Entry
-                {...{ text, reply, busy, error }}
-                live={mode === 'live'}
-                sample={nextSample(messages)}
-                setText={(s) => {
-                  setText(s)
-                  setError('')
-                }}
-                cancel={() =>
-                  busy ? cancel() : text ? setModal('discard') : discard()
-                }
-                manual={apimode}
-                analyze={analyze}
-              />
+              <div className="compose">
+                <Entry
+                  {...{ text, reply, busy, error }}
+                  live={mode === 'live'}
+                  sample={nextSample(messages)}
+                  setText={(s) => {
+                    setText(s)
+                    setError('')
+                  }}
+                  cancel={() =>
+                    busy ? cancel() : text ? setModal('discard') : discard()
+                  }
+                  manual={apimode}
+                  analyze={analyze}
+                />
+                {!busy && <Intake live={mode === 'live'} append={value => {setText(prev => [prev,value].filter(Boolean).join('\n'));setError('')}}/>}
+              </div>
               {reply && current ? (
                 <SourcePane messages={messages} quotes={[]} />
               ) : (
-                <Guide />
+                <details className="brief-guide" open>
+                  <summary>How it works</summary>
+                  <Guide />
+                </details>
               )}
             </div>
             {mode === 'fixture' && (
@@ -1588,7 +1571,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                     </p>
                   )}
                   <button
-                    className="primary w-full"
+                    className={stage.suggestions.length ? "secondary w-full" : "primary w-full"}
                     disabled={
                       busy ||
                       unchanged ||
@@ -1806,7 +1789,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                     Edit decisions
                   </button>
                   <button
-                    className="primary"
+                    className={view === 'brief' && current.ready && !current.approved && !feedback ? 'secondary' : 'primary'}
                     disabled={working || messages.length >= 10}
                     onClick={() => {
                       setReply(true)
@@ -1851,9 +1834,6 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                             ? 'decision'
                             : 'decisions')}
                     </h3>
-                    <ReadinessGauge
-                      score={readinessScore(shown.decisions).score}
-                    />
                     <div className="between small mt-2 mb-1">
                       <span>Readiness score</span>
                       <b>{readinessScore(shown.decisions).score}%</b>
@@ -1880,6 +1860,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                     {nav.map(([key, name, Icon]) => (
                       <button
                         key={key}
+                        aria-pressed={view === key}
                         className={view === key ? 'chosen' : ''}
                         onClick={() => setView(key)}
                       >
@@ -1909,18 +1890,20 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                       )}
                       {questions.map((r) => (
                         <div className="qrow" key={r.field}>
-                          <input
-                            type="checkbox"
-                            aria-label={'Include ' + labels[r.field]}
-                            checked={!skip.includes(r.field)}
-                            onChange={() =>
-                              setSkip(
-                                skip.includes(r.field)
-                                  ? skip.filter((k) => k !== r.field)
-                                  : [...skip, r.field],
-                              )
-                            }
-                          />
+                          <label className="question-toggle">
+                            <input
+                              type="checkbox"
+                              aria-label={'Include ' + labels[r.field]}
+                              checked={!skip.includes(r.field)}
+                              onChange={() =>
+                                setSkip(
+                                  skip.includes(r.field)
+                                    ? skip.filter((k) => k !== r.field)
+                                    : [...skip, r.field],
+                                )
+                              }
+                            />
+                          </label>
                           <button
                             className="qtext"
                             onClick={() => setActive(r.field)}
