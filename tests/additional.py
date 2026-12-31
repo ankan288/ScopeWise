@@ -150,19 +150,19 @@ try:
             expect(page.locator("dialog[open]")).to_have_count(0)
             page.set_viewport_size({"width": 1440, "height": 940})
             print("Form focus, theme persistence and mobile empty state passed", flush=True)
-            page.get_by_text("Import a message or voice note", exact=True).click()
+            page.get_by_text("Import message or audio", exact=True).click()
             page.get_by_label("Import client file").set_input_files(
                 {"name":"chat.txt","mimeType":"text/plain","buffer":b"Please add a menu"}
             )
             click("Append to message")
             expect(page.locator("#message")).to_have_value("Please add a menu")
-            page.get_by_text("Import a message or voice note", exact=True).click()
+            page.get_by_text("Import message or audio", exact=True).click()
             for bad in ["   ", "w" * 4001]:
                 page.locator("#message").fill(bad)
                 click("Analyse request")
                 expect(page.get_by_role("alert")).to_be_visible()
                 assert page.locator("#message").input_value() == bad
-            click("Load bakery example")
+            click("Load example")
             click("Analyse request")
             expect(btn("Undo decision")).to_be_disabled()
             click("Confirm")

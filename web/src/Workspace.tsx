@@ -37,7 +37,6 @@ import {
   ChevronDown,
   Undo2,
   ShieldCheck,
-  LockKeyhole,
   ArrowLeft,
   FlaskConical,
   X,
@@ -1461,11 +1460,9 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                 </button>
               )}
               <h1>{reply ? 'Add a client reply' : 'Start a new brief'}</h1>
-              <p>
-                {reply
-                  ? 'Compare new information with your saved scope. Approval is paused during review.'
-                  : 'Turn a client’s message into a clear project brief you can both approve.'}
-              </p>
+              {reply && (
+                <p>Compare new information with your saved scope. Approval is paused during review.</p>
+              )}
             </div>
 
             <div className="layout intake">
@@ -2286,10 +2283,6 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
       </main>
       <footer className="containerx between">
         <span>ScopeWise · Team Olympus</span>
-        <span>
-          <LockKeyhole />
-          Saved versions · Projects dashboard
-        </span>
       </footer>
       {editor && stage && (
         <Editor
@@ -2620,8 +2613,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                 the app. A new version needs fresh approval.
               </p>
               <p>
-                Saved versions stay on the server. Refreshing loses unsaved
-                edits. The app never sends messages to clients.
+                Unsaved edits are lost on refresh. The app never sends messages to clients.
               </p>
             </div>
           ) : (

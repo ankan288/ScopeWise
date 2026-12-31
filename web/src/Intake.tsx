@@ -69,7 +69,7 @@ export default function Intake({
   return (
     <details className="border rounded-xl p-4 mb-4">
       <summary className="font-bold cursor-pointer">
-        Import a message or voice note
+        Import message or audio
       </summary>
       <p>
         PDF (first 20 pages), DOCX, email (.eml), WhatsApp (.txt), PNG, JPEG or
