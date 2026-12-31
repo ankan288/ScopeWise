@@ -37,7 +37,7 @@ class Evidence(Model):
 
 # Keep these patterns in sync with web/src/review.ts. Only absent commerce
 # on a clearly informational site can fall below the normal catalog floor.
-INFO_SITE = r"\b(?:informational|brochure|portfolio|opening hours|business hours|fitness classes|class schedule|visiting hours|contact details|display information)\b|খোলার সময়"
+INFO_SITE = r"\b(?:inventory management|warehouse system|desktop app|software for|informational|brochure|portfolio|opening hours|business hours|fitness classes|class schedule|visiting hours|contact details|display information)\b|খোলার সময়"
 TRANSACTION = r"\b(?:orders?|ordering|pay|payments?|paid|checkout|cart|deposits?|book(?![\s-]+clubs?\b)|booking|bookings|shop|store|e-?commerce|subscriptions?|purchase|sell|buy|fees?|donations?|reservations?)\b|অর্ডার|পেমেন্ট|বুকিং|কেনা|বিক্রি"
 
 

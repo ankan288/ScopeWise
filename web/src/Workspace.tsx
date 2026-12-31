@@ -1,3 +1,4 @@
+import { inspectRequest, software } from './requirements'
 import { intakeRows, reviewLabel, reviewQuestion, prioritize, suggestionCount, scopeParts, selectedScope } from './review'
 import { Skeleton, useAppearance, useToast } from './Feedback'
 import Attachments from './Attachments'
@@ -192,8 +193,9 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const messages = current?.messages || []
   const starting = !stage && (!current || reply)
   const isSample = (stage?.messages || messages)[0]?.text === demo[0].text
+  const application = software.test(stage?.messages[0]?.text || messages[0]?.text || text)
   const project =
-    customTitle.trim() || (isSample ? 'Bakery website' : 'Website project')
+    customTitle.trim() || (isSample ? 'Bakery website' : application ? 'Software project' : 'Website project')
   const dirty = !!(stage || text || working)
   const apimode = mode === 'offline' || mode === 'manual'
   const rows = stage?.rows || current?.decisions || []
@@ -324,7 +326,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
       const info = {
         title:
           details.title.trim() ||
-          (isSample ? 'Bakery website' : 'Website project'),
+          (isSample ? 'Bakery website' : application ? 'Software project' : 'Website project'),
         name: details.name.trim(),
         email: details.email.trim(),
       }
@@ -803,6 +805,25 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     ['brief', 'Brief', FileText],
     ['history', 'History', History],
   ]
+  const sourceReview = inspectRequest(stage?.messages || messages, rows, stage?.suggestions)
+  const gaps = sourceReview.items.filter(item => !item.covered)
+  const sourcePanel = !isSample && sourceReview.items.length > 0 && (
+    <>
+      {sourceReview.risks.map(risk => <p key={risk} className="notice">{risk}</p>)}
+      <details className="decision" style={{overflowWrap:"anywhere"}} open={sourceReview.items.some(i => ['Excluded','Optional','Conditional','Future scope','Disputed'].includes(i.kind))}>
+        <summary className="rowtitle">Source review · {sourceReview.items.length} items · {gaps.length} without a matching quote</summary>
+        <div className="detail">
+          <p className="small">Check these source notes against the decisions. Only confirmed decisions enter the agreed brief.</p>
+          {sourceReview.items.map((item,i) => (
+            <details key={item.source + '-' + i}>
+              <summary><b>{item.kind}</b> · {item.label}{!item.covered && ' · Check source'}</summary>
+              <blockquote>{item.source} · “{item.quote}”</blockquote>
+            </details>
+          ))}
+        </div>
+      </details>
+    </>
+  )
   const ordered = [...rows].sort(
     (a, b) =>
       Number(!!stage?.suggestions.some((c) => c.field === b.field)) -
@@ -1600,6 +1621,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                   Decisions{' '}
                   <span className="muted small">{rows.length} fields</span>
                 </h2>
+                {sourcePanel}
                 {ordered.map((r) => {
                   const c = stage.suggestions.find((x) => x.field === r.field)
                   const open = r.field === active
@@ -1616,7 +1638,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                         aria-expanded={open}
                         onClick={() => setActive(r.field)}
                       >
-                        <span>{labels[r.field]}</span>
+                        <span>{application && r.field === 'scope' ? 'Application scope' : application && r.field === 'pages' ? 'Screens and workflows' : labels[r.field]}</span>
                         <span className={'chip ' + (c ? 'pending' : r.status)}>
                           {!c && stage.analysisFailed && r.status === 'missing'
                             ? 'Not analysed'
@@ -1657,7 +1679,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                               <b>Proposed</b> · {c.value}
                             </p>
                           )}
-                          {reviewQuestion(r, c) && <p>{reviewQuestion(r, c)}</p>}
+                          {reviewLabel(r, c) !== 'Not applicable' && reviewQuestion(r, c) && <p>{reviewQuestion(r, c)}</p>}
                           {c && <p className="small">{c.reason}</p>}
                           {quotes.map((q) => (
                             <blockquote key={q.source + q.quote}>
@@ -2078,6 +2100,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                         )}
                           {view === 'brief' && (
                             <>
+                            {sourcePanel}
                             <Impact
                               key={projectId + ':' + shown.version}
                               owner={authUser?.id || ''}

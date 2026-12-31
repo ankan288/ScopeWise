@@ -1,0 +1,63 @@
+import asyncio
+import json
+import pytest
+from app.contracts import Analysis, Analyze, Change, Evidence
+from app.provider import analyze_live
+from app.review import reconcile
+
+
+def check(text, **proposals):
+    changes = [Change(field=k, value=v, reason="Proposed", status="pending_review",
+                      evidence=[Evidence(source="m0", quote=text)]) for k, v in proposals.items()]
+    out = reconcile(Analysis(request_id="review", base_version=0, changes=changes, warnings=[]),
+                    {"m0": text}, "m0", {})
+    assert all(e.quote in text for c in out.changes for e in c.evidence)
+    return {c.field: c for c in out.changes}
+
+
+def test_related_disputes_and_exclusions():
+    rows = check("I want an e-commerce website with online payments, but customers should not be able to purchase anything online.",
+                 commerce="Online payments")
+    assert all(rows[k].status == "disputed" and len(rows[k].evidence)==2 for k in ("scope","commerce"))
+    rows = check("I do not want online ordering, payments or customer registration.", scope="Add payments")
+    assert "registration" in rows["commerce"].value
+    assert rows["scope"].value is None
+
+
+def test_partial_and_qualified_information():
+    rows = check("Build a travel website. Add online booking only if the budget permits. Budget 30k.")
+    assert rows["commerce"].status == "unclear"
+    assert "30k" in rows["budget"].question
+    assert check("A blog would be nice, but it is not necessary.", pages="Home, Blog")["pages"].value is None
+    assert check("We might need a mobile application in the future.", scope="Mobile application")["scope"].value is None
+    assert "100 products" in check("Build a store with 100 products.",scope="Store")["scope"].value
+    assert "stock alerts" in check("Build an inventory management application with stock alerts.")["scope"].value
+
+
+def test_stakeholders_and_fitness():
+    school = check("Our principal wants a simple school website, but the administrator wants student login and attendance tracking.")
+    assert "administrator" in school["scope"].evidence[0].quote
+    rows = check("We do not want online payments at launch. Our manager wants completion within two weeks, but our owner says the deadline is flexible. We like Nike's design. The website must work properly on mobile devices.")
+    assert rows["deadline"].status == "disputed"
+    assert "at launch" in rows["commerce"].value
+    assert "mobile" in rows["acceptance"].evidence[0].quote
+    assert "Nike" in rows["style"].evidence[0].quote
+
+
+@pytest.mark.parametrize("broken", ["a","b"])
+def test_invalid_ai_response_switches_provider_and_recovers_exact_quote(broken):
+    calls = []
+    async def good(stage, data):
+        if stage == "a":
+            return json.dumps({"candidates":[{"field":"scope","claim":"School website",
+                "evidence":[{"source":"m0","quote":"school website"}]}]})
+        return json.dumps({"verdicts":[{"field":"scope","verdict":"supported","reason":"Source states it."}]})
+    async def primary(stage,data):
+        return "broken json" if stage==broken else await good(stage,data)
+    async def backup(stage,data):
+        calls.append(stage)
+        return await good(stage,data)
+    req = Analyze(request_id="test", base_version=0,current=[],messages=[{"id":"m0","text":"School  website urgently."}])
+    out = asyncio.run(analyze_live(req,primary,backup))
+    assert calls[0]==broken
+    assert out.changes[0].evidence[0].quote=="School  website"

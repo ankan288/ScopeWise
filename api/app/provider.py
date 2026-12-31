@@ -14,6 +14,7 @@ from opentelemetry import trace
 import httpx
 import httpx2
 
+from pydantic import ValidationError
 from .intake_guard import mask, allowed
 from .review import reconcile
 from .contracts import (
@@ -286,7 +287,20 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
             name = backup_name() if using_backup else "gemini"
             limit = (BACKUP_SECONDS if using_backup else PRIMARY_SECONDS) if backup else SOLO_SECONDS
             try:
-                return await attempt(name, call, stage, payload, limit)
+                raw = await attempt(name, call, stage, payload, limit)
+                try:
+                    if stage == "a":
+                        rows = Extraction.model_validate_json(raw).candidates
+                    else:
+                        rows = Verification.model_validate_json(raw).verdicts
+                        if {v.field for v in rows} != set(valid):
+                            raise ValueError("incomplete verification")
+                    unique(rows)
+                    return rows
+                except (ValidationError, TypeError, ValueError, ProviderError):
+                    runtime.event("ai_invalid_response", provider=name, stage=stage)
+                    raise ProviderError("AI response incomplete. Retry or review the source manually.",
+                                        retry=True) from None
             except ProviderError as exc:
                 if backup and not switched:
                     switched = True
@@ -334,8 +348,7 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
     )
     if not source[latest].strip(" .!?।"):
         return output
-    extracted = Extraction.model_validate_json(await run("a", data)).candidates
-    unique(extracted)
+    extracted = await run("a", data)
     valid = {}
     for c in extracted:
         snapped = []
@@ -344,17 +357,20 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
             if e.quote in src_text:
                 snapped.append(e)
             else:
-                clean_q = e.quote.strip(" .,\"'").lower()
-                idx = src_text.lower().find(clean_q) if clean_q else -1
-                if idx != -1:
-                    snapped.append(
-                        Evidence(
-                            source=e.source,
-                            quote=src_text[idx : idx + len(clean_q)],
-                        )
-                    )
+                # Restore original spacing and casing only for a unique literal match.
+                words = e.quote.strip(" .,\"'").split()
+                pattern = r"\s+".join(re.escape(word) for word in words)
+                matches = list(re.finditer(pattern, src_text, re.I)) if pattern else []
+                if len(matches) == 1 and len(matches[0][0]) <= 500:
+                    snapped.append(Evidence(source=e.source, quote=matches[0][0]))
+                elif matches:
+                    # A repeated normalized passage is not a unique citation.
+                    output.warnings.append(WarningItem(field=c.field, code="ambiguous_source"))
+                    break
                 else:
                     snapped.append(e)
+        if len(snapped) != len(c.evidence):
+            continue
         c.evidence = snapped
         if not allowed(c, source) or not any(e.source == latest for e in c.evidence) or any(
             e.quote not in source.get(e.source, "") for e in c.evidence
@@ -368,10 +384,7 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
         return reconcile(output, source, latest, previous)
 
     second = {**data, "candidates": [x.model_dump() for x in valid.values()]}
-    verdicts = Verification.model_validate_json(await run("b", second)).verdicts
-    unique(verdicts)
-    if set(valid) != {v.field for v in verdicts}:
-        raise ProviderError()
+    verdicts = await run("b", second)
     for v in verdicts:
         c = valid[v.field]
         old = previous.get(v.field)

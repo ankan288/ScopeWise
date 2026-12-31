@@ -147,7 +147,7 @@ export const blank = (): Row[] =>
   }))
 export function openQuestions(rows: Row[]) {
   return rows
-    .filter((r) => r.status !== 'confirmed')
+    .filter((r) => r.status !== 'confirmed' && !(r.field === 'commerce' && r.status === 'missing' && r.question === 'Not applicable'))
     .sort(
       (a, b) => priorities.indexOf(a.priority) - priorities.indexOf(b.priority),
     )
