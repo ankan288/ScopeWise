@@ -404,9 +404,22 @@ _CREEP_RULES = [
     (
         "commerce",
         "high",
-        ("deposit", "checkout", "pay online", "payment", "stripe", "razorpay", "cart"),
+        (
+            "deposit",
+            "checkout",
+            "pay online",
+            "payment",
+            "stripe",
+            "razorpay",
+            "cart",
+            "ordering",
+            "online order",
+            "whatsapp",
+            "upi",
+            "cash on delivery",
+        ),
         "New payment or ordering request",
-        "Adds transactional checkout/payment work beyond a view-only site.",
+        "Adds transactional ordering or payment work beyond a view-only site.",
     ),
     (
         "pages",
@@ -418,16 +431,42 @@ _CREEP_RULES = [
     (
         "deadline",
         "high",
-        ("sooner", "earlier", "rush", "tomorrow", "asap", "urgent", "next week"),
-        "Accelerated timeline request",
-        "Compresses delivery schedule and may require rush capacity.",
+        (
+            "sooner",
+            "earlier",
+            "rush",
+            "tomorrow",
+            "asap",
+            "urgent",
+            "next week",
+            "deadline",
+            "launch by",
+            "launch on",
+            "deliver by",
+            "move launch",
+            "reschedule",
+            "postpone",
+            "prepone",
+        ),
+        "Timeline or deadline change",
+        "Changes the delivery schedule and may require capacity adjustments.",
     ),
     (
         "budget",
         "high",
-        ("discount", "lower budget", "cheaper", "less than", "reduce the price"),
-        "Budget reduction request",
-        "Reduces available budget while scope expectations remain unchanged.",
+        (
+            "discount",
+            "lower budget",
+            "cheaper",
+            "less than",
+            "reduce the price",
+            "budget",
+            "new budget",
+            "max budget",
+            "spend",
+        ),
+        "Budget change request",
+        "Changes the stated budget ceiling while scope expectations may differ.",
     ),
 ]
 
@@ -439,7 +478,9 @@ _CLAUSE = re.compile(
 )
 _NEGATIVE = re.compile(
     r"\b(?:no|never|without|do not|don['’]t|doesn['’]t|not needed|"
-    r"not necessary|not required|unnecessary|view-only|exclude|skip)\b", re.I
+    r"not necessary|not required|unnecessary|view-only|exclude|skip|"
+    r"nahi|nahin|mat|nei|dorkar nei|lagbe na|chai na|chahiye nahi|nahi chahiye)\b",
+    re.I,
 )
 
 
@@ -475,6 +516,7 @@ def _heuristic_creep(req: ScopeCreepRequest) -> list[ScopeCreepItem]:
     latest = req.messages[-1]
     prev = {d.field: d for d in req.current}
     alerts: list[ScopeCreepItem] = []
+    seen: set[str] = set()
     for field, severity, keywords, summary, impact in _CREEP_RULES:
         d = prev.get(field)
         if not d or d.status not in ("confirmed", "disputed"):
@@ -489,7 +531,37 @@ def _heuristic_creep(req: ScopeCreepRequest) -> list[ScopeCreepItem]:
                     evidence=Evidence(source=latest.id, quote=quote),
                 )
             )
+            seen.add(field)
             break
+    # Also catch explicit currency amounts for budget or month/date changes for deadline
+    if "budget" not in seen and prev.get("budget") and prev["budget"].status in ("confirmed", "disputed"):
+        for m in re.finditer(r"[^.!?\n]+[.!?]?", latest.text):
+            s = m.group().strip()
+            if re.search(r"(?:₹|\$|€|£|\brs\.?\s*\d|\binr\s*\d)", s, re.I) and _positive_span(s, 0, len(s)):
+                alerts.append(
+                    ScopeCreepItem(
+                        field="budget",
+                        severity="high",
+                        summary="Budget change request",
+                        impact="Changes the stated budget ceiling while scope expectations may differ.",
+                        evidence=Evidence(source=latest.id, quote=s[:500]),
+                    )
+                )
+                break
+    if "deadline" not in seen and prev.get("deadline") and prev["deadline"].status in ("confirmed", "disputed"):
+        for m in re.finditer(r"[^.!?\n]+[.!?]?", latest.text):
+            s = m.group().strip()
+            if re.search(r"\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}\b|\b\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b", s, re.I) and _positive_span(s, 0, len(s)):
+                alerts.append(
+                    ScopeCreepItem(
+                        field="deadline",
+                        severity="high",
+                        summary="Timeline or deadline change",
+                        impact="Changes the delivery schedule and may require capacity adjustments.",
+                        evidence=Evidence(source=latest.id, quote=s[:500]),
+                    )
+                )
+                break
     return alerts
 
 

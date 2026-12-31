@@ -250,6 +250,7 @@ h4,
   border-color: #9b84fa;
   box-shadow: 0 0 0 3px #efeaff;
 }
+input:not([type='checkbox']):not([type='radio']),
 textarea,
 select {
   width: 100%;
@@ -263,6 +264,10 @@ select {
   background: white;
   display: block;
   margin: 6px 0 10px;
+}
+fieldset {
+  min-width: 0;
+  max-width: 100%;
 }
 textarea {
   resize: vertical;
@@ -754,6 +759,8 @@ label {
   .secondary {
     padding: 10px 13px;
     font-size: 13.5px;
+    white-space: normal;
+    text-align: center;
   }
   .decisions,
   .result {

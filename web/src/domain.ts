@@ -204,6 +204,21 @@ export function formatBrief(s: Snapshot, title: string, unverified = false) {
       .filter(Boolean)
       .join(' ')
   const payment = values('commerce')
+  const latestOrder = s.orders?.at(-1)
+  const paymentAdded =
+    !!latestOrder &&
+    /\b(payment|payments|pay|checkout|deposit|ordering|upi)\b/i.test(
+      latestOrder.change,
+    ) &&
+    !/\b(no|exclude|without)\b/i.test(latestOrder.change)
+  const paymentText = paymentAdded
+    ? `Updated by Change Order: ${latestOrder.change}`
+    : payment
+  const deliveryText = latestOrder
+    ? [values('deadline'), `Revised total per Change Order: ${quote(latestOrder)}`]
+        .filter(Boolean)
+        .join(' ')
+    : values('deadline', 'budget')
   const lines = [
     title +
       ' | Version ' +
@@ -214,17 +229,17 @@ export function formatBrief(s: Snapshot, title: string, unverified = false) {
   const add = (label: string, text: string) =>
     lines.push(label + '\n' + (text || 'Awaiting clarification.'))
   add('Scope', values('scope', 'pages'))
-  add('Orders, payments & exclusions', payment)
-  add('Delivery and budget', values('deadline', 'budget'))
+  add('Orders, payments & exclusions', paymentText)
+  add('Delivery and budget', deliveryText)
   add('Inputs and design', values('content', 'style'))
   add('Acceptance', values('acceptance'))
   const open = openQuestions(s.decisions)
   if (open.length)
     add('Open questions', open.map((r) => '• ' + r.question).join('\n'))
-  if (s.orders?.length)
+  if (latestOrder)
     add(
       'Change orders · latest terms take precedence',
-      s.orders.map(quote).join('\n'),
+      quote(latestOrder),
     )
   if (s.approved && !unverified)
     lines.push(

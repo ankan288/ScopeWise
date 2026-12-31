@@ -82,14 +82,30 @@ export function exportBriefPdf(snapshot: Snapshot, title: string) {
     y += 14
   }
 
-  if (snapshot.orders?.length)
+  const latestOrder = snapshot.orders?.at(-1)
+  const paymentAdded =
+    !!latestOrder &&
+    /\b(payment|payments|pay|checkout|deposit|ordering|upi)\b/i.test(
+      latestOrder.change,
+    ) &&
+    !/\b(no|exclude|without)\b/i.test(latestOrder.change)
+  const paymentText = paymentAdded
+    ? `Updated by Change Order: ${latestOrder.change}`
+    : values('commerce')
+  const deliveryText = latestOrder
+    ? [values('deadline'), `Revised total per Change Order: ${quote(latestOrder)}`]
+        .filter(Boolean)
+        .join(' ')
+    : values('deadline', 'budget')
+
+  if (latestOrder)
     addSection(
       'Change orders (latest terms take precedence)',
-      snapshot.orders.map(quote).join('\n'),
+      quote(latestOrder),
     )
   addSection('Scope', values('scope', 'pages'))
-  addSection('Orders, payments & exclusions', values('commerce'))
-  addSection('Delivery & budget', values('deadline', 'budget'))
+  addSection('Orders, payments & exclusions', paymentText)
+  addSection('Delivery & budget', deliveryText)
   addSection('Inputs & design', values('content', 'style'))
   addSection('Acceptance criteria', values('acceptance'))
 

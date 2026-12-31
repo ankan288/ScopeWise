@@ -110,7 +110,19 @@ async def protect(request: Request, call_next):
         ip = request.client.host if request.client else "unknown"
         bucket, limit, code, message = None, 0, "rate_limited", ""
         if request.url.path.startswith("/v1/auth/"):
-            bucket, limit, message = f"auth:{ip}", 10, "Too many authentication attempts. Wait a minute."
+            fwd = request.headers.get("cf-connecting-ip") or request.headers.get(
+                "x-forwarded-for", ""
+            ).split(",")[0].strip()
+            ip = fwd or ip
+            acct = ""
+            try:
+                parsed = json.loads(request._body)
+                if isinstance(parsed, dict) and isinstance(parsed.get("email"), str):
+                    acct = parsed["email"].strip().lower()[:160]
+            except Exception:
+                pass
+            bucket_key = f"auth:{ip}:{acct}" if acct else f"auth:{ip}"
+            bucket, limit, message = reliability.digest(bucket_key), 10, "Too many authentication attempts. Wait a minute."
         elif request.url.path.startswith("/v1/portal/") and request.url.path.endswith("/respond"):
             bucket, limit, message = f"portal:{ip}", 20, "Too many portal submissions. Wait a minute."
         elif request.url.path in {"/v1/analyze", "/v1/scope-creep", "/v1/impact", "/v1/intake"} and mode() == "live":

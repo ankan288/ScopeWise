@@ -79,11 +79,11 @@ export default function Impact({
       : {}),
   }
   return (
-    <details className="my-4 rounded-xl border p-4" onChange={() => R('')}>
+    <details className="my-4 min-w-0 overflow-hidden rounded-xl border p-4" onChange={() => R('')}>
       <summary className="cursor-pointer font-bold">
         Change estimate, negotiation & documents
       </summary>
-      <fieldset disabled={pending || busy} className="grid gap-3 mt-4">
+      <fieldset disabled={pending || busy} className="grid min-w-0 gap-3 mt-4">
         <label>
           Requested change
           <textarea
@@ -136,7 +136,7 @@ export default function Impact({
               {result}
             </p>
             <button
-              className="primary"
+              className="primary whitespace-normal text-center"
               disabled={!s.ready}
               onClick={() => publish(o)}
             >
