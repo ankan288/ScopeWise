@@ -83,3 +83,9 @@ test('Content ownership does not become a website feature in a combined quote', 
   assert.equal(parts.length, 3)
   assert.doesNotMatch(selectedScope(parts, []).value!, /photos/)
 })
+
+test('A broad quote cannot add a feature to the scope checklist', () => {
+  const change: Change = {field:'scope',status:'pending_review',value:gym,reason:'Requested.',
+    evidence:[{source:'m0',quote:gym + ' Add a chatbot.'}]}
+  assert.deepEqual(scopeParts(change), [])
+})

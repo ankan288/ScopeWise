@@ -147,6 +147,108 @@ def reconcile(output, source, latest, previous):
         if not find(r" {3,}", value) and len(value) <= 400 and len(parts) <= 4 and (not existing or existing.status == "pending_review"):
             suggest("scope", parts, "Check the requested features against the original message.", value=value)
 
+    # These checks use the masked message. Never make a client decision here.
+    def passage(pattern):
+        return next((s for s in clauses if len(s) <= 400 and find(pattern, s)), None)
+
+    excluded = find(r"\b(?:do not want|don't want|no|without)\s+(?:online )?(?:ordering|orders),\s*(?:online )?payments?(?:,? (?:or|and) (?:customer |user )?registration)?\b", text)
+    blocked = find(r"(?:not be able to|cannot|can't|must not|do not|no)\s+(?:purchase|buy|pay|checkout|online purchases?)\b[^.!?\n]{0,50}", text)
+    positive = find(r"\b(?:with|want|include|enable|allow|accept|need) (?:online )?payments?\b", text)
+    if positive and blocked and not find(r"(?:not|don't|never)\s*$", text[:positive.start()]):
+        for field in ("scope", "commerce"):
+            suggest(field, [positive[0], blocked[0]], "Payment and purchase instructions may conflict.",
+                    "What can customers pay for if purchases are disabled?", dispute=True)
+    elif excluded and (yes_order or yes_pay):
+        suggest("commerce", [excluded[0], (yes_order or yes_pay)[0]], "The ordering instructions conflict.",
+                "Which ordering and payment instructions apply?", dispute=True)
+    elif excluded:
+        suggest("commerce", [excluded[0]], "These services are excluded.",
+                value="Excluded — " + excluded[0])
+    elif no_pay and find(r"\bat launch\b", text) and not conflict:
+        quote = passage(NO_PAY)
+        if quote and find("at launch", quote):
+            suggest("commerce", [quote], "The exclusion applies at launch.", value=quote)
+    elif not conflict and not no_order and not no_pay:
+        booking = passage(r"\bbooking\b.*(?:only if|if the budget|provided that|depends on)")
+        if booking:
+            suggest("commerce", [booking], "Booking depends on a condition.",
+                    "What budget or approval would allow booking?")
+
+    fixed = find(r"\bwithin (?:\d+|one|two|three|four|five|six|seven) (?:days?|weeks?|months?)\b", text)
+    flexible = find(r"\b(?:deadline|timeline) (?:is )?flexible\b", text)
+    if fixed and flexible:
+        suggest("deadline", [fixed[0], flexible[0]], "The timing instructions disagree.",
+                "Who decides the launch date, and is the stated duration binding?", dispute=True)
+    elif fixed and not find(r"\b20\d\d\b", text):
+        suggest("deadline", [fixed[0]], "The duration is known but its starting date is open.",
+                f"From which date should we count {fixed[0]}?")
+
+    amount = find(r"\bbudget(?: is| of)?\s*[:=]?\s*\d[\d,]*[kK]?\b", text)
+    if amount and not find(r"₹|৳|\$|€|£|\b(?:inr|usd|eur|gbp|bdt|rupees|taka)\b", text):
+        suggest("budget", [amount[0]], "The amount is stated without a currency.",
+                f"Which currency applies to “{amount[0][:160]}”?")
+    elif not amount and not find(r"\d", text):
+        uncertain = passage(r"budget (?:is )?flexible|not be expensive")
+        if uncertain:
+            suggest("budget", [uncertain], "No maximum is stated.", "What amount and currency should we stay within?")
+
+    ref_name = find(r"(?:like|similar to|inspired by) (?:Netflix|Nike)(?:['’]s)?\b", text)
+    if ref_name and not find(r"(?:not|avoid|don't)\s*$", text[:ref_name.start()]):
+        suggest("style", [ref_name[0]], "A reference leaves the specific choices open.",
+                "Which elements should we use, such as layout, colours or navigation?")
+    mobile = passage(r"must (?:work|display|function).*mobile|must be mobile.responsive")
+    if mobile and "acceptance" not in rows:
+        suggest("acceptance", [mobile], "Mobile support is required. Define the devices and tasks to check.",
+                "Which devices and tasks must pass the mobile check?")
+
+    # Retain exact numeric scope and keep separate deliverables out of it.
+    quantity = passage(r"\b\d[\d,]*\s+(?:products?|items?|listings?|courses?)\b")
+    if quantity and not previous and "scope" not in corrections and find(r"website|store|catalog", quantity):
+        if not find(r"\b(?:if|optional|maybe|later|future|no|not|without|budget|deadline)\b", quantity):
+            suggest("scope", [quantity], "The requested catalogue size affects delivery.", value=quantity)
+
+    qualified = r"\b(?:optional(?:ly)?|would be nice|only if|if (?:the )?budget|provided that|subject to|in the future|next phase|phase (?:2|two)|not necessary|might need|nice to have)\b"
+
+    # A qualified feature cannot be proposed as an unconditional page or order.
+    for key in ("pages", "commerce"):
+        candidate = rows.get(key)
+        if not candidate or not candidate.value or key in corrections:
+            continue
+        for line in clauses:
+            if len(line) > 400 or not find(qualified, line):
+                continue
+            if any(find(r"\b" + word + r"\b", candidate.value)
+                   for word in re.findall(r"\b(?:blog|booking|checkout|payments?|registration)\b", line, re.I)):
+                suggest(key, [line], "This feature is not an unconditional commitment.",
+                        "Should this be quoted separately from the launch work?")
+                break
+
+    stakeholders = passage(r"\bprincipal\b.*\badministrator\b")
+    if stakeholders and find(r"\bbut\b", stakeholders):
+        suggest("scope", [stakeholders], "The stakeholders propose different feature sets.",
+                "Who approves the scope, and which administrator features belong in the first release?")
+    inventory = passage(r"inventory management (?:app(?:lication)?|system)")
+    if inventory and not previous:
+        suggest("scope", [inventory], "The client requests inventory software.", value=inventory)
+
+    # A broad generated scope must not silently make qualified features mandatory.
+    scope = rows.get("scope")
+    if scope and scope.value:
+        if no_pay and not conflict and find(r"\b(?:payments?|pay online)\b", scope.value) and not find(NO_PAY, scope.value):
+            suggest("scope", [no_pay[0]], "The proposed scope may include excluded payments.",
+                    "Which features should be included without online payments?")
+        if excluded and find(r"\b(?:orders?|ordering|payments?|registration)\b", scope.value) and not find(r"\b(?:no|exclude|excluded|without|not)\b", scope.value):
+            suggest("scope", [excluded[0]], "The proposed scope includes excluded services.",
+                    "Which remaining features should be included at launch?")
+        for line in clauses:
+            if len(line) > 400 or not find(qualified, line):
+                continue
+            nouns = re.findall(r"\b(?:blog|booking|app|application|chatbot|payments?|registration)\b", line, re.I)
+            if any(find(r"\b" + word + r"\b", scope.value) for word in nouns):
+                suggest("scope", [line], "Some features are conditional or for later.",
+                        "Which features are required at launch and which can wait?")
+                break
+
     for key, row in list(rows.items()):
         if key not in corrections and key in TOPICS and not previous:
             quoted = " ".join(e.quote for e in row.evidence)

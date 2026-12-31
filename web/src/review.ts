@@ -2,6 +2,14 @@ import { blank, type Key, type Row, type Change } from './domain'
 
 type Profile = [RegExp, Partial<Record<Key, string>>]
 const profiles: Profile[] = [
+  [/inventory management|warehouse system|desktop app|software for/i, {
+    scope: 'Which users and workflows should the application support?',
+    pages: 'Which screens, reports and access roles are required?',
+    acceptance: 'Which workflows must pass before handover?',
+    content: 'Who supplies the initial records and access permissions?',
+    style: 'Are there interface guidelines or example applications?',
+    deadline: 'When should the application be ready?',
+  }],
   [/school|স্কুল|বিদ্যালয়|বিদ্যালয়|bidyaloy/i, {
     scope: 'Do families need admissions information, notices or a parent portal?',
     pages: 'Which admissions, class and notice pages should we include?',
@@ -22,7 +30,7 @@ const profiles: Profile[] = [
     acceptance: 'How should a diner contact the restaurant from a phone?',
   }],
   [/photograph|ফটোগ্রাফ/i, {
-    pages: 'Which galleries and photography packages should we include?',
+    pages: 'Which galleries and shoot packages should we include?',
     commerce: 'Should visitors book a shoot or pay a deposit online?',
     content: 'Who selects the images and confirms permission to publish them?',
   }],
@@ -51,19 +59,23 @@ export function reviewQuestion(row: Row, change?: Change) {
 }
 
 export function reviewLabel(row: Row, change?: Change) {
+  if (!change && row.field === 'commerce' && row.question === 'Not applicable' && row.status === 'missing') return 'Not applicable'
   if (change?.status === 'pending_review') return 'Review'
   return change?.status ?? row.status
 }
 
 
 // Mirrors the exception to the API's commerce priority floor.
-const info = /\b(?:informational|brochure|portfolio|opening hours|business hours|fitness classes|class schedule|visiting hours|contact details|display information)\b|খোলার সময়/i
+const info = /\b(?:inventory management|warehouse system|desktop app|software for|informational|brochure|portfolio|opening hours|business hours|fitness classes|class schedule|visiting hours|contact details|display information)\b|খোলার সময়/i
 const transaction = /\b(?:orders?|ordering|pay|payments?|paid|checkout|cart|deposits?|book(?![\s-]+clubs?\b)|booking|bookings|shop|store|e-?commerce|subscriptions?|purchase|sell|buy|fees?|donations?|reservations?)\b|অর্ডার|পেমেন্ট|বুকিং|কেনা|বিক্রি/i
 
 export function prioritize(rows: Row[], text: string, changes: Change[] = []): Row[] {
   const secondary = info.test(text) && !transaction.test(text) && !changes.some(c => c.field === 'commerce')
   return rows.map(row => row.field !== 'commerce' ? row : {
-    ...row, priority: secondary && row.status === 'missing' ? 'medium' : 'high',
+    ...row,
+    question: secondary && row.status === 'missing' && /portfolio|informational|inventory management|warehouse system|desktop app/i.test(text)
+      ? 'Not applicable' : row.question === 'Not applicable' ? 'Should visitors place orders or pay online?' : row.question,
+    priority: secondary && row.status === 'missing' ? 'medium' : 'high',
   })
 }
 
@@ -77,17 +89,23 @@ export type ScopePart = { label: string; evidence: Change['evidence'][number] }
 // Avoid breaking apart exclusions, conditions, alternatives or uncertain claims.
 export function scopeParts(change: Change): ScopePart[] {
   if (change.field !== 'scope' || change.status !== 'pending_review' || !change.value) return []
+  // Only split when the proposal and its source clauses contain the same
+  // words in the same order. Keep paraphrases intact for manual review.
+  const normalize = (s: string) => s.toLowerCase().replace(/[.,!।\s]+/g, ' ').trim()
+  const clauses: string[] = []
   const parts: ScopePart[] = []
   for (const evidence of change.evidence) {
-    if (/\b(?:no|never|not|without|except|unless|if|or|maybe|might|instead|only|ignore)\b|n['’]t\b|\?/i.test(evidence.quote)) return []
+    if (/\b(?:no|never|not|without|except|unless|if|or|maybe|might|instead|only|ignore|optional|future|later|nice|conditional|excluded)\b|n['’]t\b|\?/i.test(evidence.quote)) return []
     for (const clause of evidence.quote.split(/(?<=[.!।])\s+|\n+/).map(s => s.trim()).filter(Boolean)) {
       if (/^(?:we|i|(?:the )?client)\s+(?:will|can|shall)\s+(?:provide|supply|send)\b.*\b(?:photos?|images?|text|copy|content|logos?)\b/i.test(clause)) continue
+      clauses.push(clause)
       const match = clause.match(/^(.+?\b(?:see|view|display|show|list)\s+)(.+?)(?:\s+and\s+)(.+?)[.!]?$/i)
       if (match && !/\b(?:can|must|should|book|pay|register|sign|download|buy|submit|view|see|show|display)\b/i.test(match[3])) {
         for (const object of match.slice(2)) parts.push({label: match[1] + object, evidence})
       } else parts.push({label: clause, evidence})
     }
   }
+  if (normalize(clauses.join(" ")) !== normalize(change.value)) return []
   const unique = [...new Map(parts.map(p => [p.label, p])).values()]
   if (unique.length < 2 || unique.length > 8 || unique.map(p => p.label).join('\n').length > 400) return []
   // Never promote an unrelated sentence from a broad evidence span.
