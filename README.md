@@ -2,7 +2,14 @@
 
 [Open ScopeWise](https://scopewise-pi.vercel.app/) · [CodePulse Round 2 walkthrough](evidence/submission.md) · [Production setup](docs/hosting.md) · [Reliability and staging](docs/reliability.md)
 
-ScopeWise helps a freelancer turn a website request into a versioned brief. Review evidence, resolve questions, export a PDF and collect a response for a specific version. The launcher and some configuration names retain the original BriefReady name.
+ScopeWise helps a freelancer turn a website request into a versioned, evidence-backed brief. Review exact source quotes, resolve open questions, detect scope creep, track readiness (0–100%), compare versions, export a PDF, and collect client sign-off for a specific version.
+
+Key capabilities:
+- **Two-pass AI review + fallback:** Gemini extraction & contextual verification (`gemini-3-flash-preview`) with automatic Groq/Grok fallback (`GROQ_API_KEY` / `GROK_API_KEY`), plus deterministic manual review.
+- **Scope creep & change orders:** Detects new payment/WhatsApp ordering, deadline, and budget changes while filtering English and Hindi/Banglish negations; tracks change-order estimates and supersedes old brief terms cleanly.
+- **Project dashboard & filters:** Persistent SQLite (local) or PostgreSQL (hosted) workspace with composable Status, Client, and Readiness filter chips.
+- **Client approval portal & PDF export:** Shareable version-specific review links (`?portal=`) with per-requirement comments, approval certificates, and downloadable PDFs.
+- **Security & reliability:** Argon2id password hashing, signed `HttpOnly` session cookies, RBAC (`owner`, `editor`, `viewer`), parameterized queries, proxy-aware rate limiting, background job queue (`app.worker`), and telemetry/backup ops.
 
 Sign in to access your own projects. Every new account starts as an editor, including the first. Editors and owners can create, change and delete their own projects. Viewers have read-only access. Existing role assignments are preserved. If role administration is needed, verify the account offline and run `python provision_owner.py EMAIL` from api/ against the intended database. Accounts never share a project list. Reviewers use a version-specific link. A typed name is not identity verification.
 
@@ -125,8 +132,8 @@ python tests/live_smoke.py
 ## Optional container
 
 ```sh
-docker build -t briefready:0.1.0 .
-docker run --rm -v scopewise-data:/data -p 127.0.0.1:8000:8000 briefready:0.1.0
+docker build -t scopewise:0.1.0 .
+docker run --rm -v scopewise-data:/data -p 127.0.0.1:8000:8000 scopewise:0.1.0
 ```
 
 Pass `--env-file api/.env` before the image name to choose a mode. The container uses one service with the UI bundled. The Docker image writes to /data. Render uses DATABASE_URL. For local SQLite, attach a writable volume and set SCOPEWISE_DB_PATH to a file on it. Use one API instance with SQLite. The tested path is the local Python service. Set billing limits before public live access. The built-in live analysis throttle is per process.
@@ -154,7 +161,7 @@ The app supports one website conversation per brief of up to ten messages with 4
 * In **Brief**, use **Change estimate, negotiation & documents**. Verify hours, rate, baseline and added days. The local quote uses whole currency units. AI suggestions in English, Hindi or Bengali use the configured live provider and never modify the quote automatically. Review the text templates before sending. Saving a change appends its terms and resets approval. A certificate records a named portal response only.
 * New approval links last 1 to 30 days, default 7. Existing links expire seven days after creation on upgrade. Keep links private. Anyone holding a valid link can view the version including source messages. Choose **Projects** to revoke a pending link, see review deadlines or draft a reminder in the local email client. Confirmed requirements can receive individual comments. A revision requires **Request changes**. The open brief checks for a client response every ten seconds while idle. The dashboard counts current approvals and saved revisions.
 * Use RESEND_API_KEY and RESEND_FROM. Local installations can alternatively use SMTP over TLS. On the same host with the same database and environment, optionally schedule `cd api && python -m app.reminders` hourly. This sends owners one reminder in the final 24 hours of each pending review. Client reminders stay under user control.
-* Monitor /health for process and provider configuration and /ready for database access. Use persistent storage and a single instance when running SQLite. Back up the database before upgrades. Rebuild web/dist after switching branches. CI exercises the offline workflow and packages the built app. Live model output, microphone permissions, SMTP delivery and hosted storage require separate deployment checks.
+* Monitor `/health` for process and provider configuration and `/ready` for database access. Use persistent storage and a single instance when running SQLite. Back up the database before upgrades (see `ops/backup.py`, `ops/rollback.py`, and [docs/reliability.md](docs/reliability.md)). For async background jobs, run `cd api && python -m app.worker`. Rebuild `web/dist` after switching branches. CI exercises the offline workflow and packages the built app. Live model output, microphone permissions, SMTP delivery and hosted storage require separate deployment checks.
 
 ## Release and deployment checks
 
