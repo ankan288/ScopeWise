@@ -906,7 +906,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
           <p className="small">Check these source notes against the decisions. Included notes appear separately in the brief and PDF. They do not approve features.</p>
           {sourceReview.items.map((item,i) => (
             <details key={item.source + '-' + i}>
-              <summary><b>{item.kind}</b> · {item.label}{noteIndex(item) >= 0 ? ' · Included' : !item.covered && ' · Check source'}</summary>
+              <summary><span style={{minWidth:0}}><b style={{whiteSpace:"nowrap"}}>{item.kind}</b> · {item.label}{noteIndex(item) >= 0 ? ' · Included' : !item.covered && ' · Check source'}</span></summary>
               {stage && <label className="tick">
                 <input type="checkbox" checked={noteIndex(item) >= 0}
                   disabled={busy || (notes.length >= 100 && noteIndex(item) < 0)}
