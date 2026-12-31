@@ -18,14 +18,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python -m pip install "psycopg[binary]==3.3.11" boto3==1.45.10 pyrage==1.4.0
+      - name: Detect the database major version
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          python - <<'PYTHON'
+          import os, psycopg
+          from psycopg.conninfo import conninfo_to_dict
+          url = os.environ["BACKUP_DATABASE_URL"]
+          if conninfo_to_dict(url).get("sslmode") not in ("require", "verify-ca", "verify-full"):
+              raise ValueError("TLS required")
+          with psycopg.connect(url, connect_timeout=15) as db:
+              major = db.info.server_version // 10000
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              print(f"PG_MAJOR={major}", file=out)
+          PYTHON
       - name: Install backup tools
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-client-18
-          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
-          python -m pip install 'psycopg[binary]==3.3.11' boto3==1.45.10 pyrage==1.4.0
+          sudo apt-get install -y "postgresql-client-$PG_MAJOR"
+          echo "/usr/lib/postgresql/$PG_MAJOR/bin" >> "$GITHUB_PATH"
       - name: Encrypt and verify off-site copy
         env:
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}

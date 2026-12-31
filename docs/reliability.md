@@ -71,7 +71,8 @@ Investigate sustained p95 increases alongside 5xx counts and provider cooldowns.
    Review failed or missing runs. Perform a restore drill before relying on it.
 
 Download one .dump.age object to a private machine. Point libpq environment
-variables at an **empty disposable** database and verify the target before restoring.
+variables at an **empty disposable** database and verify the target before restoring. Match the PostgreSQL client and recovery
+server major version to the source. The scheduled job detects the source version.
 
     psql -c 'SELECT current_database(), current_user'
     set -o pipefail
