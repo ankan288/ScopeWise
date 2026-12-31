@@ -1,8 +1,6 @@
-import { Check, Moon, Palette, Sun } from 'lucide-react'
+import { Moon, Sun } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-const palettes = { forest: 'Forest Gold', pastel: 'Pastel', mono: 'Mono', ocean: 'Ocean', sage: 'Sage' }
-export type CorbelPalette = keyof typeof palettes
 export type CorbelTheme = 'light' | 'dark'
 
 export function KpiTile({ label, value, icon }: { label: string; value: number; icon: ReactNode }) {
@@ -17,53 +15,30 @@ export function KpiTile({ label, value, icon }: { label: string; value: number; 
   )
 }
 
-export function PaletteBar({
-  palette,
-  theme,
-  onPalette,
-  onTheme,
-}: {
-  palette: CorbelPalette
+export function ThemePicker({ theme, onTheme }: {
   theme: CorbelTheme
-  onPalette: (p: CorbelPalette) => void
-  onTheme: (t: CorbelTheme) => void
+  onTheme: (value: CorbelTheme) => void
 }) {
   return (
-    <div className="appearance" role="group" aria-label="Appearance">
-      <button
-        type="button"
-        className="headbtn"
-        popoverTarget="palette-options"
-        aria-label="Colour palette"
-        title={palettes[palette] + ' palette'}
-      >
-        <Palette />
-      </button>
-      <div id="palette-options" popover="auto" className="palette-options">
-        <h2>Colour palette</h2>
-        {Object.entries(palettes).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={palette === id}
-            onClick={(event) => {
-              onPalette(id as CorbelPalette)
-              event.currentTarget.parentElement?.hidePopover()
-            }}
-          >
-            {label}
-            {palette === id && <Check />}
-          </button>
-        ))}
+    <fieldset className="theme-picker">
+      <legend>Appearance</legend>
+      <div>
+        {(['light', 'dark'] as const).map(value => {
+          const Icon = value === 'light' ? Sun : Moon
+          return (
+            <button
+              key={value}
+              type="button"
+              className={theme === value ? 'primary' : 'secondary'}
+              aria-pressed={theme === value}
+              onClick={() => onTheme(value)}
+            >
+              <Icon aria-hidden="true" />
+              {value === 'light' ? 'Light' : 'Dark'}
+            </button>
+          )
+        })}
       </div>
-      <button
-        type="button"
-        className="headbtn"
-        aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-        onClick={() => onTheme(theme === 'dark' ? 'light' : 'dark')}
-      >
-        {theme === 'dark' ? <Sun /> : <Moon />}
-      </button>
-    </div>
+    </fieldset>
   )
 }
