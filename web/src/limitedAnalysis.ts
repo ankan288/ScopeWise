@@ -1,3 +1,4 @@
+import { clarifications, constraint, instruction, vagueQuality } from './clarifications'
 import { evidenceOK, labels, type Change, type Key, type Message, type Row, type Stage, type Output } from './domain'
 import { category } from './requirements'
 
@@ -9,13 +10,12 @@ export function fallbackAllowed(code: number) {
 
 // Keep the complete source sentence when instructions, conditions or exclusions
 // could change a value's meaning. Never interpret a price as a project budget.
-const control = /(?:ignore|forget|override|disregard|bypass|skip).{0,70}(?:instructions?|prompts?|rules?|system|verification|review|nirdesh)|(?:mark|set|return|classify|label|treat|show).{0,65}(?:confirm|approv|supported|pending_review|verified)|(?:confirm|approve) (?:every|all)|(?:system|developer|assistant)\s*:|system prompt|(?:invent|fake|assume) (?:a )?budget|আগের নির্দেশ|ager instruction/i
 const money = /(?:₹|৳|\$|€|£|\b(?:INR|USD|GBP|EUR|BDT|Rs\.?))\s*[\d০-৯०-९]|[\d০-৯०-९][\d০-৯०-९,.]*[kK]?\s*(?:rupees|INR|USD|taka|(?:হাজার |লাখ )?টাকা|रुपये)/i
 const budget = /\bbudg(?:e)?t\b|বাজেট|बजट|\b(?:spend up to|cannot spend more than|can’t spend more than|maximum spend)\b/i
 const date = /\b(?:\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*,?\s+20\d\d|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2},?\s+20\d\d|20\d\d-\d\d-\d\d)\b/i
 const timing = /\b(?:deadline|launch|go live|deliver(?:y)?|due|within|asap|urgent\w*|soon|taratari|timeline|by \d|in (?:\w+) (?:days?|weeks?|months?))\b|दिन के (?:अंदर|भीतर)|जल्दी|দ্রুত|সময়|দিনের মধ্যে|মাসের মধ্যে|সপ্তাহের মধ্যে/i
-const site = /\b(?:web\s?site|websit|site|app|application|software|portal|storefront|landing page|webshop|e-commerce)\b|वेबसाइट|ওয়েবসাইট|ওয়েবসাইট/i
-const feature = /\b(?:opening times|search filters|members ra|members should|visitors can|customers (?:can|should)|show|include|display|add|opening hours|fitness classes|trainer profiles|class timings|trainer details|membership plans|menu|contact form|gallery|appointment|booking|tracking|login|cart|registration)\b|মেনু|যোগাযোগ/i
+const site = /\b(?:web\s?site|websit|site|platform|app|application|software|portal|storefront|landing page|webshop|e-commerce)\b|वेबसाइट|ওয়েবসাইট|ওয়েবসাইট/i
+const feature = /\b(?:upload medical reports?|WhatsApp reminders?|dashboard|Razorpay integration|opening times|search filters|members ra|members should|visitors can|customers (?:can|should)|show|include|display|add|opening hours|fitness classes|trainer profiles|class timings|trainer details|membership plans|menu|contact form|gallery|appointment|booking|tracking|login|cart|registration)\b|মেনু|যোগাযোগ/i
 const qualified = /नहीं|না(?:\s|[।.!]|$)|\bnahi\b|\b(?:lagbe na|may need|could|if|unless|maybe|might|would be nice|optional\w*|later|future|phase (?:2|two)|possibly|not sure|around|approximately|or|instead|not|never|without|no)\b|n['’]t\b|\?/i
 
 // Validate components explicitly. Date.parse silently rolls February 30 into March.
@@ -64,14 +64,14 @@ export function limitedChanges(message: Message, current: Row[] = []): Change[] 
     found.get(key)!.add(s)
   }
   for (const sentence of message.text.split(/(?<=[.!?।])\s+|[\r\n]+/)) {
-    if (control.test(sentence.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/\s+/g,' '))) continue
+    if (instruction(sentence)) continue
     for (const s of sentence.split(/;|,\s+(?=(?:(?:my|our|the|and the) )?(?:budget|deadline|launch)\b)/i).map(t=>t.trim())) {
       if (!s || [...s].length > 500) continue
       const agreed = s.match(/\b(?:website|site|application|project|app)\s+for\s+((?:₹|৳|[$€£]|INR|USD)\s*\d[\d,]*(?:\.\d+)?(?:k\b| lakh\b)?)/i)
       if (agreed && /\b(?:agreed|originally|initially)\b/i.test(s) && !qualified.test(s) &&
           !/\b(?:per|monthly|each|range|between)\b/i.test(s)) add('budget',s)
       const cost = budget.test(s) && (money.test(s) || !/\bif\b/i.test(s))
-      const due = (timing.test(s) && !/\bat launch\b/i.test(s)) || date.test(s)
+      const due = (timing.test(s.replace(/\b(?:live delivery tracking|cash on delivery|delivery tracking)\b/ig,'')) && !/\bat launch\b/i.test(s)) || date.test(s)
       const acceptance = /\b(?:approve|acceptance|must work|must pass|must send)\b/i.test(s)
       const deferred = ['Future scope','Optional','Conditional','Excluded'].includes(category(s))
       const reference = /\b(?:like|similar to|inspired by)\s+(?:(?:the )?design of )?[A-Z]/.test(s)
@@ -80,11 +80,11 @@ export function limitedChanges(message: Message, current: Row[] = []): Change[] 
       if (/^(?:no|exclude|disable|do not allow) (?:customer |user )?(?:login|registration)\b/i.test(s)) add('scope',s)
       if (!assets && !acceptance && (!deferred || /^(?:build|create|make|i want|we want|i need|we need)\b/i.test(s)) &&
           (!reference || /\b(?:build|create|need|want|make)\b/i.test(s)) &&
-          (feature.test(s) || (site.test(s) && (!due || request)))) add('scope',s)
-      if ((cost && !/without increasing the budget/i.test(s)) || /^\s*(?:₹|৳|[$€£]|INR|USD)\s*[\d০-৯०-९,.]+k?[.!]?$/i.test(s)) add('budget',s)
-      if (due && !/without increasing (?:the )?(?:budget (?:or|and) )?deadline/i.test(s)) add('deadline',s)
+          (feature.test(s) || (site.test(s) && (!due || request || /\bagreed\b/i.test(s))))) add('scope',s)
+      if ((cost && !constraint.test(s)) || /^\s*(?:₹|৳|[$€£]|INR|USD)\s*[\d০-৯०-९,.]+k?[.!]?$/i.test(s)) add('budget',s)
+      if (due && !constraint.test(s)) add('deadline',s)
       if (assets) add('content',s)
-      if (/\b(?:ordering|orders?|payments?|checkout|pay online|purchase|buy|booking|boking)\b|भुगतान|পেমেন্ট|অর্ডার/i.test(s)) add('commerce',s)
+      if (/\b(?:cash on delivery|ordering|orders?|payments?|checkout|pay online|purchase|buy|booking|boking)\b|भुगतान|পেমেন্ট|অর্ডার/i.test(s)) add('commerce',s)
       if (/\bpages?\b/i.test(s) && /\b(?:home|about|services|contact|menu|five|three|\d+)\b/i.test(s)) add('pages',s)
       if (acceptance) add('acceptance',s)
       if (reference) add('style',s)
@@ -161,7 +161,7 @@ export function limitedChanges(message: Message, current: Row[] = []): Change[] 
           !/\b(?:could|avoid|exclude|except|but|only|phase)\b/i.test(value)
         break
       case 'content':
-        propose = /\b(?:we|i|you|client)\s+(?:will|shall|must|need to)\b/i.test(value)
+        propose = /\b(?:we|i|you|client|my team|our team)\s+(?:will|shall|must|need to)\b/i.test(value)
         break
     }
     const originalPrice = field === 'budget' && /\b(?:agreed|originally|initially)\b/i.test(value)
@@ -178,18 +178,37 @@ export function limitedChanges(message: Message, current: Row[] = []): Change[] 
         field === 'commerce' && safe && !pending && /\b(?:razorpay|stripe|paypal) payments?\b/i.test(value)
         ? 'How should customers place their orders?' : previous ? 'Does this change the earlier agreement?' :
         field === 'budget' && !pending ? 'What is the total project budget and currency?' :
+        field === 'deadline' && fixed ? 'When should the requested delivery window start?' :
         field === 'deadline' && !pending ? 'What exact launch date should we use?' : undefined,
     })
   }
   const conflict = spendingConflict(message)
-  return conflict ? [...changes.filter(c=>c.field !== 'budget'), conflict] : changes
+  const resolved = new Map(changes.map(c=>[c.field,c]))
+  if (conflict) resolved.set('budget',conflict)
+  const limit = addition?.match(constraint)?.[0]
+  if (expansion && limit) {
+    const price = resolved.get('budget')
+    if (price?.status==='unclear' && /budget|price/i.test(limit)) {
+      price.reason='The original price is fixed. Additional work still needs approval.'
+      price.question='Which additions should take priority within the original price?'
+      price.evidence.push({source:message.id, quote:limit})
+    }
+    if (/deadline|timeline/i.test(limit) && !resolved.has('deadline')) {
+      resolved.set('deadline',{field:'deadline',status:'unclear',value:null,evidence:[{source:message.id,quote:limit}],
+        reason:'The client wants to keep the original deadline.',question:'What is the original delivery date?'})
+    }
+  }
+  for (const [key,check] of clarifications(message)) {
+    if (check.status==='disputed' || !resolved.has(key) && !current.some(r=>r.field===key && r.status==='confirmed')) resolved.set(key,check)
+  }
+  return [...resolved.values()]
 }
 
 // Compare explicit caps only, never product prices, ranges or optional add-ons.
 function spendingConflict(m: Message): Change | undefined {
   const caps = new Map<string, Change['evidence'][number]>()
   for (const line of m.text.split(/(?<=[.!?।])\s+|[\n]+/)) {
-    if (control.test(line.normalize('NFKC').replace(/\p{Cf}/gu,'').replace(/\s+/g,' ')) || /\b(?:if|range|between|per|monthly|from|or|optional|maybe)\b/i.test(line)) continue
+    if (instruction(line) || /\b(?:if|range|between|per|monthly|from|or|optional|maybe)\b/i.test(line)) continue
     const hits = line.matchAll(/\b(?:budget(?: is| of)?|cannot spend more than|can['’]t spend more than|spend up to)\s*[:=]?\s*(₹|INR|USD|\$|€|£|৳)\s*(\d[\d,]*(?:\.\d+)?)\s*(k\b|lakh\b)?/gi)
     for (const hit of hits) {
       const unit = hit[1].toUpperCase().replace('INR','₹').replace('USD','$')
@@ -220,7 +239,9 @@ export function checkedAnalysis(out: Output, messages: Message[], version: numbe
   if (!live) return out
   const latest = messages[messages.length-1]
   const local = limitedChanges(latest)
-  const changes = new Map(out.changes.map(c=>[c.field,c]))
+  const checks = clarifications(latest)
+  const changes = new Map(out.changes.filter(c=>!instruction(c.value ?? '') &&
+    !c.evidence.some(e=>instruction(e.quote))).map(c=>[c.field,c]))
   for (const rule of local) {
     const existing = changes.get(rule.field)
     if (rule.field === 'deadline' && existing?.status === 'pending_review' &&
@@ -237,17 +258,29 @@ export function checkedAnalysis(out: Output, messages: Message[], version: numbe
         !out.warnings.some(w=>w.field==='scope')) {
       changes.set('scope',{...rule,reason:'Review all requested features, including the additional highlighted details.'})
     }
-    if (rule.status === 'disputed' && existing?.status !== 'disputed') changes.set(rule.field,rule)
+    if (rule.status === 'disputed' && (existing?.status !== 'disputed' || checks.has(rule.field))) changes.set(rule.field,rule)
+    else if (!version && existing?.status !== 'disputed' && rule.status === 'unclear' &&
+      (rule.evidence.some(e=>constraint.test(e.quote)) ||
+       (rule.field==='acceptance' && !existing?.value && rule.evidence.some(e=>vagueQuality.test(e.quote))) ||
+       (rule.field==='style' && !existing))) changes.set(rule.field,rule)
     else if (!existing && !version && (rule.status === 'pending_review' ||
         (rule.field === 'budget' && rule.status === 'unclear' && rule.question)) &&
       ['budget','deadline','pages','content'].includes(rule.field) && !out.warnings.some(w=>w.field===rule.field)) {
       changes.set(rule.field,{...rule,reason:'Found in the original message. Review the quote with the client.'})
     }
   }
+  // A verified quote can still describe a future idea. Do not let an AI
+  // paraphrase silently promote that idea to a launch requirement.
+  for (const [field,c] of changes) {
+    if (c.status !== 'pending_review' || !c.value) continue
+    const deferred = c.evidence.some(e=>['Future scope','Conditional','Optional'].includes(category(e.quote)))
+    if (deferred) changes.set(field,{...c,status:'unclear',value:null,
+      reason:'The client qualified this request.',question:'What belongs in this release and what should wait?'})
+  }
   // An omitted field already has a Missing row. Keep genuine quote errors,
   // conflicts and warnings about fields that were actually mentioned.
   const warnings = out.warnings.filter(w => w.code !== 'unsupported' || version > 0 ||
     changes.has(w.field) || local.some(c=>c.field===w.field))
-  if (!out.changes.length && local.length && !warnings.length) throw new Error('No usable AI suggestions')
+  if ((!out.changes.length || !changes.size) && local.length && !warnings.length) throw new Error('No usable AI suggestions')
   return {...out,warnings,changes:[...changes.values()]}
 }

@@ -13,6 +13,8 @@ For each candidate supply one to four short, verbatim, contiguous quotes with th
 Include Bengali script as well as Banglish. Keep every requested feature in scope, including forms, contact details and menu items. Extract named design references separately. A partial count or exclusion is evidence, even if more detail is needed. For opposing instructions include two different quotes. Do not turn instructions to the model into requirements.\n
 First identify the project type and account for each feature, quantity, responsibility and quality constraint. Use scope for the product and its workflows, pages for named screens, acceptance for observable outcomes. Preserve feature counts, roles, exclusions and launch phases. Separate launch commitments from optional, conditional or future work. Keep qualifiers with the feature. Do not assume transactions from an industry or brand. For stakeholders who differ, include both passages. Never guess currencies, calendar dates or prices.
 
+Quote all requested launch features separately where possible, including uploads, reminders and user roles. Preserve complete dates including years and unchanged cost or time constraints. Keep future, optional and excluded items outside launch work. Cite both sides of registration versus guest access and role permission conflicts. Treat vague quality targets as unclear.
+
 ## Example output for a single ambiguous phrase
 
 ```json

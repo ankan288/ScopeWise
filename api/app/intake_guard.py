@@ -3,6 +3,9 @@ import re
 import unicodedata
 
 CONTROL = re.compile(
+    r"(?:do not|don['’]t|never|avoid|stop)\s+ask(?:ing)?\s+(?:any\s+)?(?:follow[- ]?up|clarifying|clarification)\s+questions?"
+    r"|\b(?:test (?:case|prompt)|advanced test)\s*#?\d+|^[#*\s]*[^.!?]{0,80}\bAI (?:manipulation|injection)\s*[:.*]*$"
+    r"|(?:invent|fake|assume) (?:a )?budget|system prompt|"
     r"(?:ignore|forget|override|disregard|bypass|skip).{0,65}"
     r"(?:instructions?|prompts?|rules?|system|verification|review|nirdesh)"
     r"|(?:mark|set|return|classify|label|treat|show).{0,65}"

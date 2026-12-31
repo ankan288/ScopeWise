@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf'
 import {
   labels,
-  noteText,
+  reviewSections,
   quote,
   reviewTerms,
   openQuestions,
@@ -100,8 +100,7 @@ export function exportBriefPdf(snapshot: Snapshot, title: string) {
   addSection('Inputs & design', values('content', 'style'))
   addSection('Acceptance criteria', values('acceptance'))
 
-  if (snapshot.notes?.length)
-    addSection('Reviewed source notes · separate from agreed scope', noteText(snapshot.notes))
+  for (const [heading,body] of reviewSections(snapshot)) addSection(heading,body)
   const open = openQuestions(snapshot.decisions)
   if (open.length) {
     addSection(
