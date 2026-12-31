@@ -48,29 +48,18 @@ interface MenuItemConfig {
 const MENU_ITEMS: {
   status: { value: string; icon: string; label: string }[];
   profile: MenuItemConfig[];
-  premium: MenuItemConfig[];
   support: MenuItemConfig[];
   account: MenuItemConfig[];
 } = {
   status: [
     { value: "online", icon: "solar:check-circle-line-duotone", label: "Online" },
     { value: "focus", icon: "solar:emoji-funny-circle-line-duotone", label: "Focus" },
-    { value: "offline", icon: "solar:moon-sleep-line-duotone", label: "Appear Offline" },
+    { icon: "solar:moon-sleep-line-duotone", value: "offline", label: "Appear Offline" },
   ],
   profile: [
     { icon: "solar:user-circle-line-duotone", label: "Your profile", action: "profile" },
     { icon: "solar:lock-password-line-duotone", label: "Change password", action: "change-password" },
     { icon: "solar:sun-line-duotone", label: "Appearance", action: "appearance" },
-  ],
-  premium: [
-    {
-      icon: "solar:star-bold",
-      label: "Upgrade to Pro",
-      action: "upgrade",
-      iconClass: "text-amber-600",
-      badge: { text: "20% off", className: "bg-amber-600 text-white text-[11px]" },
-    },
-    { icon: "solar:gift-line-duotone", label: "Referrals", action: "referrals" },
   ],
   support: [
     {
@@ -233,11 +222,6 @@ export const UserDropdown = ({
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             {MENU_ITEMS.profile.map(renderMenuItem)}
-          </DropdownMenuGroup>
-
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            {MENU_ITEMS.premium.map(renderMenuItem)}
           </DropdownMenuGroup>
 
           <DropdownMenuSeparator />

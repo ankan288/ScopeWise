@@ -1026,8 +1026,6 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                     setModal('help')
                   } else if (action === 'logout') {
                     logout()
-                  } else if (action === 'upgrade' || action === 'referrals') {
-                    notify('Coming soon')
                   }
                 }}
               />
