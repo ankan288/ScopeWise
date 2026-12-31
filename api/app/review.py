@@ -31,6 +31,27 @@ def find(pattern, text):
     return re.search(pattern, text, re.I)
 
 
+def proposal_reason(row):
+    quoted = " ".join(e.quote for e in row.evidence)
+    if row.field == "scope":
+        if find(r"opening hours", quoted) and find(r"fitness classes", quoted):
+            return "The client asks members to see opening hours and available classes. This describes what the site should display."
+        if find(r"appointment", quoted):
+            return "The client names an appointment feature as part of the website."
+        if find(r"menu|মেনু", quoted):
+            return "The client lists menu information among the content visitors should see."
+    return {
+        "scope": "The quoted request identifies the website the client wants built.",
+        "commerce": "The client describes how orders or payments should work.",
+        "pages": "The client names the pages to include in the website.",
+        "deadline": "The quoted timing sets the delivery expectation for this project.",
+        "budget": "The client states a spending limit or pricing arrangement in the quoted text.",
+        "acceptance": "The client describes a result that can be checked before sign-off.",
+        "content": "The client identifies who will supply the website content.",
+        "style": "The client describes a design preference in the quoted text.",
+    }[row.field]
+
+
 def reconcile(output, source, latest, previous):
     text = source[latest]
     rows = {c.field: c for c in output.changes}
@@ -114,9 +135,13 @@ def reconcile(output, source, latest, previous):
             if row.status == "unclear" and not find(TOPICS[key], quoted) and not find(TOPICS[key], text):
                 del rows[key]
                 continue
-        if find(TECH, row.reason):
+        if row.status == "pending_review" and (
+            find(TECH, row.reason) or row.reason.startswith(("Check this proposal", "Check the requested features"))
+            or (row.field == "scope" and find(r"opening hours", text) and find(r"fitness classes", text))
+        ):
+            row.reason = proposal_reason(row)
+        elif find(TECH, row.reason):
             row.reason = {
-                "pending_review": "Check this proposal against the client's words before confirming.",
                 "disputed": "These instructions disagree. Ask the client which one applies.",
                 "unclear": "The client mentioned this but more detail is needed.",
             }[row.status]

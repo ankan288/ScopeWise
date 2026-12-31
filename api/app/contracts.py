@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from pathlib import Path
 import csv
+import re
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_serializer, model_validator
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -34,6 +35,17 @@ class Evidence(Model):
     quote: str = Field(max_length=500, pattern=r"\S")
 
 
+# Keep these patterns in sync with web/src/review.ts. Only absent commerce
+# on a clearly informational site can fall below the normal catalog floor.
+INFO_SITE = r"\b(?:informational|brochure|portfolio|opening hours|business hours|fitness classes|class schedule|visiting hours|contact details|display information)\b|খোলার সময়"
+TRANSACTION = r"\b(?:orders?|ordering|pay|payments?|paid|checkout|cart|deposits?|book|booking|bookings|shop|store|e-?commerce|subscriptions?|purchase|sell|buy|fees?|donations?|reservations?)\b|অর্ডার|পেমেন্ট|বুকিং|কেনা|বিক্রি"
+
+
+def informational(messages):
+    text = " ".join(m.text for m in messages)
+    return bool(re.search(INFO_SITE, text, re.I) and not re.search(TRANSACTION, text, re.I))
+
+
 class Decision(Model):
     field: Key
     priority: Priority
@@ -45,6 +57,8 @@ class Decision(Model):
     @model_validator(mode="after")
     def valid_state(self):
         floor = CATALOG[self.field]["minimum_priority"]
+        if self.field == "commerce" and self.status == "missing":
+            floor = "medium"  # validate against the full conversation below
         if PRIORITIES.index(self.priority) < PRIORITIES.index(floor):
             raise ValueError("priority floor")
         if (self.status == "confirmed") != (self.value is not None):
@@ -66,6 +80,8 @@ def validate_rows(rows, messages):
         raise ValueError("expected eight distinct decisions")
     source = {m.id: m.text for m in messages}
     for d in rows:
+        if d.field == "commerce" and d.priority != "high" and not informational(messages):
+            raise ValueError("commerce priority requires an informational site")
         if any(e.quote not in source.get(e.source, "") for e in d.evidence):
             raise ValueError("quote mismatch")
 
