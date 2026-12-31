@@ -110,7 +110,7 @@ function App() {
       <div className="auth-shell">
         <div className="auth-topbar containerx between">
           <div className="logo">
-            <img src="/mark.svg" alt="" />
+            <img src="/mark.svg" width={40} height={40} alt="" />
             Scope<span>Wise</span>
           </div>
         </div>
