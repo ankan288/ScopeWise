@@ -174,11 +174,11 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                     <defs>
                       <linearGradient id="heroCardGrad" x1="0" y1="0" x2="1" y2="1">
                         <stop offset="0%" stopColor="#ffffff" />
-                        <stop offset="100%" stopColor="#f5f2ff" />
+                        <stop offset="100%" stopColor="#F2FDFF" />
                       </linearGradient>
                       <linearGradient id="violetGrad" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stopColor="#7c5ef0" />
-                        <stop offset="100%" stopColor="#5736ce" />
+                        <stop offset="0%" stopColor="#477AC8" />
+                        <stop offset="100%" stopColor="#13336F" />
                       </linearGradient>
                       <filter
                         id="softShadow"
@@ -192,7 +192,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                           dx="0"
                           dy="14"
                           stdDeviation="18"
-                          floodColor="#4427b8"
+                          floodColor="#184484"
                           floodOpacity="0.12"
                         />
                       </filter>
@@ -207,7 +207,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                         height="148"
                         rx="16"
                         fill="#ffffff"
-                        stroke="#e2e3ed"
+                        stroke="#CDDDF2"
                       />
                       <rect
                         x="46"
@@ -215,7 +215,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                         width="82"
                         height="20"
                         rx="10"
-                        fill="#f1edff"
+                        fill="#DFE9FF"
                       />
                       <rect
                         x="56"
@@ -223,7 +223,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                         width="62"
                         height="6"
                         rx="3"
-                        fill="#6241db"
+                        fill="#254F98"
                       />
                       <rect
                         x="46"
@@ -231,7 +231,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                         width="174"
                         height="10"
                         rx="5"
-                        fill="#d7d9e8"
+                        fill="#C4D9F9"
                       />
                       <rect
                         x="46"
@@ -239,7 +239,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                         width="156"
                         height="10"
                         rx="5"
-                        fill="#d7d9e8"
+                        fill="#C4D9F9"
                       />
                       <rect
                         x="46"
@@ -247,7 +247,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                         width="126"
                         height="10"
                         rx="5"
-                        fill="#b8a8f8"
+                        fill="#BBA9FF"
                       />
                       <rect
                         x="46"
@@ -255,14 +255,14 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                         width="162"
                         height="10"
                         rx="5"
-                        fill="#e4e5f0"
+                        fill="#D7EAFF"
                       />
                     </g>
 
                     {/* Connecting AI flow line */}
                     <path
                       d="M243 122 C280 122, 275 182, 304 182"
-                      stroke="#8b70f0"
+                      stroke="#639BDA"
                       strokeWidth="2.5"
                       strokeDasharray="6 6"
                       strokeLinecap="round"
@@ -291,7 +291,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                         width="136"
                         height="14"
                         rx="7"
-                        fill="#202039"
+                        fill="#050F2A"
                       />
                       <rect
                         x="404"
@@ -321,7 +321,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                         fill="#ffffff"
                         stroke="#e7e4f4"
                       />
-                      <circle cx="224" cy="209" r="9" fill="#6241db" />
+                      <circle cx="224" cy="209" r="9" fill="#254F98" />
                       <path
                         d="m220 209 3 3 5-6"
                         stroke="#ffffff"
@@ -335,7 +335,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                         width="110"
                         height="8"
                         rx="4"
-                        fill="#202039"
+                        fill="#050F2A"
                       />
                       <rect
                         x="244"
@@ -351,7 +351,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                         width="34"
                         height="14"
                         rx="7"
-                        fill="#f1edff"
+                        fill="#DFE9FF"
                       />
 
                       {/* Row 2: Unclear / Question */}
@@ -377,7 +377,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                         width="128"
                         height="8"
                         rx="4"
-                        fill="#202039"
+                        fill="#050F2A"
                       />
                       <rect
                         x="244"
@@ -406,7 +406,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                         fill="#ffffff"
                         stroke="#e7e4f4"
                       />
-                      <circle cx="224" cy="325" r="9" fill="#6241db" />
+                      <circle cx="224" cy="325" r="9" fill="#254F98" />
                       <path
                         d="m220 325 3 3 5-6"
                         stroke="#ffffff"
@@ -420,7 +420,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                         width="96"
                         height="8"
                         rx="4"
-                        fill="#202039"
+                        fill="#050F2A"
                       />
                       <rect
                         x="244"
@@ -436,7 +436,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
                         width="34"
                         height="14"
                         rx="7"
-                        fill="#f1edff"
+                        fill="#DFE9FF"
                       />
                     </g>
 
