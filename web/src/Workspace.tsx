@@ -1,3 +1,4 @@
+import { fallbackAllowed, limitedChanges, limitedNotice } from './limitedAnalysis'
 import { inspectRequest, software } from './requirements'
 import { intakeRows, reviewLabel, reviewQuestion, prioritize, suggestionCount, scopeParts, selectedScope } from './review'
 import { Skeleton, useAppearance, useToast } from './Feedback'
@@ -85,7 +86,7 @@ import {
 import { ApiError, request, jobTimeout } from './api'
 
 type View = 'questions' | 'brief' | 'history'
-type Mode = 'fixture' | 'manual' | 'live' | 'offline' | 'loading'
+type Mode = 'fixture' | 'manual' | 'live' | 'offline' | 'limited' | 'loading'
 type Modal =
   | 'help'
   | 'reset'
@@ -100,6 +101,7 @@ const modeNames = {
   live: 'Gemini live',
   manual: 'Manual mode',
   offline: 'Offline review',
+  limited: 'Limited analysis',
   loading: 'Connecting',
 }
 function publicAppUrl() {
@@ -149,6 +151,11 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const [skip, setSkip] = useState<Key[]>([])
   const [waitUntil, setWait] = useState(0)
   const [liveUnavailable, setLiveUnavailable] = useState(false)
+  useEffect(() => {
+    if (!waitUntil) return
+    const timer = window.setTimeout(() => setWait(0), Math.max(0, waitUntil - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [waitUntil])
   const [palette, setPalette] = useAppearance<CorbelPalette>('scopewise.palette', ['mono', 'pastel', 'sage', 'ocean'], 'pastel')
   const [theme, setTheme] = useAppearance<CorbelTheme>('scopewise.theme', ['dark', 'light'],
     window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
@@ -197,7 +204,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const project =
     customTitle.trim() || (isSample ? 'Bakery website' : application ? 'Software project' : 'Website project')
   const dirty = !!(stage || text || working)
-  const apimode = mode === 'offline' || mode === 'manual'
+  const limited = stage?.analysisFailed && mode !== 'fixture'
   const rows = stage?.rows || current?.decisions || []
   const notes = stage?.notes ?? current?.notes ?? []
   const unchanged =
@@ -208,7 +215,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const pending = stage?.suggestions.find((c) => c.field === active)
   const quotes = merged(focus?.evidence || [], pending?.evidence || [])
   const editing = stage?.suggestions.find(c => c.field === editor)
-  const editingParts = editing && mode === 'live' && !rows.find(r => r.field === editor)?.value
+  const editingParts = editing && !limited && mode === 'live' && !rows.find(r => r.field === editor)?.value
     ? scopeParts(editing) : []
   const editingSelection = editingParts.length ? selectedScope(editingParts, stage?.omittedScope ?? []) : null
   const questions = openQuestions(rows)
@@ -227,7 +234,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     request('/health', ctrl.signal)
       .then((r) => {
         setInvitations(Boolean(r.invitations))
-        setMode(r.mode === 'live' && r.live_ready === false ? 'manual' : r.mode)
+        setMode(r.mode === 'live' && r.live_ready === false ? 'limited' : r.mode)
       })
       .catch(() => setMode('offline'))
       .finally(() => clearTimeout(t))
@@ -533,7 +540,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
               'No verified response from the server. Your work is still here.',
               0,
             )
-      if (err.code === 429) setWait(Date.now() + err.wait * 1000)
+      if (queued && err.code === 429) setWait(Date.now() + err.wait * 1000)
       failed(err)
     } finally {
       clearTimeout(timer)
@@ -600,13 +607,18 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
       void checkScope(next, manual || analysisFailed)
       goTop()
     }
+    function reviewLimited() {
+      const changes = limitedChanges(next[next.length - 1], current?.decisions)
+      review({request_id: 'local', base_version: version - 1, changes, warnings: []},
+        limitedNotice, [], true)
+    }
     if (manual)
       return review(
         undefined,
         'Manual review · Select a decision to enter its value and source evidence.',
       )
-    if (Date.now() < waitUntil)
-      return setError('Please wait before retrying, or choose manual review.')
+    if (mode === 'limited' || mode === 'offline' || (mode === 'live' && Date.now() < waitUntil))
+      return reviewLimited()
     run(
       '/v1/analyze',
       {
@@ -621,17 +633,20 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
         review(out)
       },
       (err) => {
-        if (mode === 'live' && ![413, 422].includes(err.code)) {
+        if (mode === 'live' && fallbackAllowed(err.code)) {
           setLiveUnavailable(true)
+          return reviewLimited()
         }
-        return [413, 422].includes(err.code)
-          ? setError(err.message)
-          : review(undefined, err.message, [], true)
+        if (mode !== 'fixture' || [413, 422].includes(err.code)) return setError(err.message)
+        review(undefined, err.message, [], true)
       },
     )
   }
   function retryAnalysis() {
     if (!stage || busy || Date.now() < waitUntil) return
+    if (stage.analysisFailed && !window.confirm(
+      'Retry AI analysis? A successful result will replace any unsaved decision edits.',
+    )) return
     const msgs = stage.messages
     run(
       '/v1/analyze',
@@ -644,6 +659,8 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
         if (out.base_version !== version - 1 || !Array.isArray(out.changes))
           throw new Error()
         setLiveUnavailable(false)
+        setUndo(null)
+        setEditor(null)
         setStage({
           messages: msgs,
           notes,
@@ -665,7 +682,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
           setLiveUnavailable(true)
         }
         setStage((prev) =>
-          prev ? { ...prev, notice: err.message, analysisFailed: true } : prev,
+          prev ? { ...prev, notice: limitedNotice + ' Retry failed. Your draft is unchanged.', analysisFailed: true } : prev,
         )
       },
     )
@@ -877,8 +894,8 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
               }
             >
               {mode === 'fixture' ? <FlaskConical /> : <i />}
-              {mode === 'live' && liveUnavailable
-                ? 'Gemini unavailable'
+              {limited ? 'Limited analysis' : mode === 'live' && liveUnavailable
+                ? 'AI unavailable'
                 : modeNames[mode]}
             </span>
             {!portalToken && (
@@ -1406,7 +1423,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                 cancel={() =>
                   busy ? cancel() : text ? setModal('discard') : discard()
                 }
-                manual={apimode}
+                manual={mode === 'manual'}
                 analyze={analyze}
               />
               {reply && current ? (
@@ -1442,7 +1459,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                       : 'reply changes'}
                 </h1>
                 <p>
-                  {project} · Draft {version} · {suggestionCount(stage.suggestions.length)}
+                  {project} · Draft {version} · {limited && 'Limited analysis · '}{suggestionCount(stage.suggestions.length)}
                 </p>
               </div>
               <div className="sw-actions">
@@ -1472,14 +1489,14 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                 />
                 {stage.notice && (
                   <div className="notice between wrap gap-2">
-                    <span>{stage.notice}</span>
-                    {stage.analysisFailed && !apimode && (
+                    <span role="status">{stage.notice}</span>
+                    {stage.analysisFailed && mode === 'live' && (
                       <button
                         className="secondary"
-                        disabled={busy}
+                        disabled={busy || waitUntil > 0}
                         onClick={retryAnalysis}
                       >
-                        Retry analysis
+                        {waitUntil ? 'Retry after ' + new Date(waitUntil).toLocaleTimeString() : 'Retry analysis'}
                       </button>
                     )}
                   </div>
@@ -1603,7 +1620,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                   <div className="mt-3 flex gap-3 flex-wrap">
                     <CopyButton
                       label="Copy draft"
-                      text={formatBrief(localDraft, project, true)}
+                      text={(limited ? limitedNotice + '\n\n' : '') + formatBrief(localDraft, project, true)}
                       className="plain"
                     />
                     {stage.notice && !stage.editOnly && (
@@ -1643,7 +1660,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                 {ordered.map((r) => {
                   const c = stage.suggestions.find((x) => x.field === r.field)
                   const open = r.field === active
-                  const parts = c && mode === 'live' && !r.value ? scopeParts(c) : []
+                  const parts = c && !limited && mode === 'live' && !r.value ? scopeParts(c) : []
                   const omitted = stage.omittedScope ?? []
                   const selection = parts.length ? selectedScope(parts, omitted) : null
                   return (
@@ -1658,7 +1675,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                       >
                         <span>{application && r.field === 'scope' ? 'Application scope' : application && r.field === 'pages' ? 'Screens and workflows' : labels[r.field]}</span>
                         <span className={'chip ' + (c ? 'pending' : r.status)}>
-                          {!c && stage.analysisFailed && r.status === 'missing'
+                          {!c && stage.analysisFailed && !limited && r.status === 'missing'
                             ? 'Not analysed'
                             : reviewLabel(r, c)}
                         </span>
