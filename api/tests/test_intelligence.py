@@ -91,3 +91,43 @@ def test_keep_qualified_features_out_of_unconditional_proposals():
         ("No online payments at launch.", "Accept online payments"),
     ]:
         assert check(text, scope=proposal)["scope"].status == "unclear"
+
+
+def test_complete_partial_scope_and_keep_exact_source():
+    first = "Build a website for my gym."
+    features = "Members should be able to see our opening hours, available fitness classes and trainer profiles."
+    for line in [features, "Visitors can view room types and amenities."]:
+        text = first + " " + line
+        change = Change(field="scope", value=first, reason="Proposed", status="pending_review",
+                        evidence=[Evidence(source="m0", quote=first)])
+        out = reconcile(Analysis(request_id="review", base_version=0, changes=[change], warnings=[]),
+                        {"m0": text}, "m0", {})
+        scope = out.changes[0]
+        assert scope.value == text and scope.status == "pending_review"
+        assert [e.quote for e in scope.evidence] == [first, line]
+    for line in ["Show a gallery only if affordable.", "Include trainer profiles later.", "Show class times?"]:
+        assert check(first + " " + line, scope=first)["scope"].value == first
+
+
+def test_named_payment_and_plain_explanation():
+    text = "Build a responsive e-commerce website for my clothing store with 100 products, Razorpay payments, customer login, cart and order tracking."
+    rows = check(text + " My budget is ₹80,000. Launch by February 15, 2027. I will provide product photos and descriptions.")
+    assert rows["commerce"].value == text[:-1]
+    assert rows["commerce"].status == "pending_review"
+    assert "orders" in check("Include Razorpay payments.")["commerce"].question
+    assert not check("Optional Stripe payments and checkout.")
+    text = "Make me a good website."
+    vague = Change(field="scope", value=None, status="unclear", reason="Missing under the confirmation rule.",
+                   evidence=[Evidence(source="m0", quote=text)])
+    out = reconcile(Analysis(request_id="review", base_version=0, changes=[vague], warnings=[]),
+                    {"m0": text}, "m0", {})
+    assert "rule" not in out.changes[0].reason and out.changes[0].status == "unclear"
+
+
+def test_reconcile_conflicting_spending_caps_and_equivalent_amounts():
+    text = "My maximum budget is ₹20,000. However, I cannot spend more than ₹10,000."
+    row = check(text, budget="₹20,000")["budget"]
+    assert row.status == "disputed" and row.value is None
+    assert [q.quote for q in row.evidence] == ["budget is ₹20,000", "cannot spend more than ₹10,000"]
+    assert "budget" not in check("Budget INR 20k. Budget ₹20,000. Products cost ₹100 each.")
+    assert "budget" not in check("Budget ₹20,000 or budget ₹25,000 if approved.")

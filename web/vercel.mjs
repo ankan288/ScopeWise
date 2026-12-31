@@ -12,7 +12,7 @@ export function hosting(origin) {
       ...['/v1/:path*', '/health', '/ready', '/live'].map(source => ({
         source, destination: url.origin + source,
       })),
-      {source: '/(.*)', destination: '/index.html'},
+      // Vite emits an index for each public route. Leave unknown paths as 404s.
     ],
   }
 }

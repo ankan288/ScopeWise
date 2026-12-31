@@ -70,9 +70,11 @@ async function queuedRequest(path: string, signal: AbortSignal, body: unknown, o
   const options = { signal, cache: 'no-store' as const, credentials: 'include' as const }
   while (true) {
     const polling = !!item.job && /^[a-f0-9]{32}$/.test(item.job)
+    const transport = typeof AbortSignal.any === 'function'
+      ? {...options, signal: AbortSignal.any([signal, AbortSignal.timeout(30000)])} : options
     const response = polling
-      ? await fetch(base + '/v1/jobs/' + item.job, options)
-      : await fetch(base + path, { ...options, method: 'POST', body: JSON.stringify(payload),
+      ? await fetch(base + '/v1/jobs/' + item.job, transport)
+      : await fetch(base + path, { ...transport, method: 'POST', body: JSON.stringify(payload),
           headers: { 'Content-Type': 'application/json', Prefer: 'respond-async', 'Idempotency-Key': item.key } })
     const result = await response.json().catch(() => null)
     if (response.status === 202) {
@@ -87,6 +89,14 @@ async function queuedRequest(path: string, signal: AbortSignal, body: unknown, o
       continue
     }
     if (!response.ok) {
+      // A lost queue record cannot be polled again. Offer local review and
+      // let an explicit retry create a new request.
+      if (polling && [404,410].includes(response.status)) {
+        remember(id)
+        throw new ApiError('The analysis expired. Your message is still available.', 503)
+      }
+      if (response.status === 401)
+        throw new ApiError('Your session expired. Copy your message before signing in again.', 401)
       // Retain the job across transport and gateway failures. Terminal jobs may be rerun.
       if (response.headers.get('X-Job-Complete') === '1' || [400, 404, 409, 413, 422].includes(response.status))
         remember(id)

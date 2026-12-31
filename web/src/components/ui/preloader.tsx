@@ -76,7 +76,7 @@ export default function Preloader({ onComplete }: PreloaderProps) {
         preserveAspectRatio="none"
         aria-hidden="true"
       >
-        <path d="M1000 0 Q500 300 0 0 Z" fill="#fff" />
+        <path d="M1000 0 Q500 300 0 0 Z" fill="#F2FDFF" />
       </svg>
     </div>
   )

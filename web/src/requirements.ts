@@ -12,7 +12,7 @@ const features = /\b(?:\d[\d,]* products?|opening hours|fitness classes|trainer 
 
 export function category(line: string): SourceNote['kind'] {
   if (/\bnot necessary\b/i.test(line)) return 'Optional'
-  if (later.test(line)) return 'Future scope'
+  if (/\b(?:may|might) need\b.*\bfuture\b/i.test(line) || later.test(line)) return 'Future scope'
   if (conditional.test(line)) return 'Conditional'
   if (optional.test(line)) return 'Optional'
   if (excluded.test(line)) return 'Excluded'
@@ -45,7 +45,7 @@ export function inspectRequest(messages: Message[], rows: Row[], changes: Change
     const combined = history.join(' ')
     if (prior && /\b(?:now (?:we |i )?(?:want|need)|also add|additional feature|please add)\b/i.test(text))
       risks.add('Possible scope expansion. Compare the additions with the original agreement and recheck cost and delivery before accepting.')
-    const budgets = new Set(Array.from(combined.matchAll(/\bbudget(?: is| of)?\s*[:=]?\s*(₹|INR|USD|\$|€|£)\s*([\d,]+)(k\b)?/gi),
+    const budgets = new Set(Array.from(combined.matchAll(/\b(?:budget(?: is| of)?|cannot spend more than|can['’]t spend more than|spend up to)\s*[:=]?\s*(₹|INR|USD|\$|€|£)\s*([\d,]+)(k\b)?/gi),
       m => m[1].toUpperCase().replace('INR','₹').replace('USD','$') + Number(m[2].replaceAll(',','')) * (m[3] ? 1000 : 1)))
     if (budgets.size > 1) risks.add('Different budget amounts. Confirm the current limit and currency.')
     const price = combined.match(/(?:₹|INR\s*)\s*([\d,]+(?:\.\d+)?)\s*(k\b)?/i)
@@ -67,9 +67,11 @@ export function inspectRequest(messages: Message[], rows: Row[], changes: Change
       risks.add('Different timing requests. Is the delivery date fixed or flexible?')
     const conflict = /(?:with|want|accept|enable|include) (?:online )?payments?/i.test(text) &&
       /(?:not be able to|cannot|no|without) (?:purchase|buy|online purchases?)/i.test(text)
+    const disputedCaps = changes.find(c=>c.field==='budget' && c.status==='disputed')?.evidence
     const timing = /within .{1,20}(?:weeks?|days?)/i.test(text) && /(?:deadline|timeline) (?:is )?flexible/i.test(text)
     for (const quote of new Set(clauses)) {
-      const kind = (timing && /deadline|weeks?|days?/i.test(quote)) ||
+      const kind = disputedCaps?.some(e=>e.source===m.id && quote.includes(e.quote)) ||
+        (timing && /deadline|weeks?|days?/i.test(quote)) ||
         (conflict && /payments?|purchase|buy/i.test(quote)) ? 'Disputed' : category(quote)
       const parts = listItems(quote)
       const matches = parts.length ? parts : [...quote.matchAll(features)].map(a=>a[0])

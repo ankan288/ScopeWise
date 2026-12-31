@@ -22,7 +22,7 @@ YES_ORDER = r"(?:can|should|must|allow|enable|able to|want to|need to)\s+(?:(?:b
 YES_PAY = r"pay online|payments? (?:are |is )?required|পেমেন্ট করতে পারবে"
 FEATURE = r"appointment (?:enquiry |inquiry |booking |request )?form|অ্যাপয়েন্টমেন্ট ফর্ম|(?:menu|মেনু|ঠিকানা|address|contact (?:number|no\.?)|phone number|ফোন নম্বর|যোগাযোগ নম্বর|ফোন নাম্বার)"
 REFERENCE = r"(?:like|similar to|reference(?: is)?|inspired by|মতো|moto)\s*[:\-]?\s*(?:Amazon|Flipkart|Daraz|অ্যামাজন)|(?:Amazon|Flipkart|Daraz|অ্যামাজন)(?: as (?:a |the )?(?:design )?reference| is (?:a |the )?reference)|(?:Amazon|Flipkart|Daraz|অ্যামাজন)(?:['’]s| er|এর| এর|-এর)?\s*(?:style|design|reference|moto|মতো)"
-TECH = r"\b(?:null|claim|catalog(?:ue)?|schema|verdict|json|unsupported|field|candidate|pass [ab])\b"
+TECH = r"\b(?:confirmation rule|core deliverable|null|claim|catalog(?:ue)?|schema|verdict|json|unsupported|field|candidate|pass [ab])\b"
 TOPICS = {
     "commerce": r"order|pay|checkout|cart|deposit|অর্ডার|পেমেন্ট|টাকা দে",
     "deadline": VAGUE + r"|\b(?:dates?|launch|deadlines?|timelines?|weeks?|months?|days?|quickly|quick|soon|deliver\w*|today|tomorrow|before|within)\b|\bby\s+\d|\b(?:19|20)\d{2}\b|\d[/-]\d|সময়|তারিখ|দিন|সপ্তাহ|মাস|shomoy|\bdin\b",
@@ -36,6 +36,50 @@ TOPICS = {
 
 def find(pattern, text):
     return re.search(pattern, text, re.I)
+
+
+# Expand only explicit, unqualified requests. Keep original sentences as evidence.
+DISPLAY = r"^(?:(?:members|users|visitors|customers|parents|patients|they) (?:should|must|can) (?:be able to )?(?:see|view|browse|access)|(?:please )?(?:show|display|list|include))\s+"
+OPEN = r"\b(?:no|never|not|without|if|unless|optional\w*|maybe|might|could|later|future|phase|or|instead|except|avoid|exclude\w*|only|but|would|subject to|depends on|provided that)\b|n['’]t\b|\?"
+PAYMENT = r"\b(?:razorpay|stripe|paypal)\s+payments?\b"
+ORDER_FLOW = r"\b(?:checkout|online ordering|place orders?)\b|\bcart\b.*\border tracking\b"
+
+
+def explicit_scope(text, existing):
+    if existing and existing.status != "pending_review":
+        return []
+    lines = [s.strip() for s in re.split(r"(?<=[.!?।])\s+|\n+", text) if s.strip()]
+    parts = [s for s in lines if find(DISPLAY, s) or find(r"\b(?:website|web site|portal|storefront)\b", s)]
+    if not any(find(DISPLAY, s) for s in parts) or not any(find(r"\b(?:website|web site|portal|storefront)\b", s) for s in parts):
+        return []
+    if len(parts) > 4 or len(" ".join(parts)) > 400 or any(
+        find(OPEN + r"|\b(?:budget|deadline|launch|provide|supply|send)\b| {3,}", s) or text.count(s) != 1
+        for s in parts
+    ):
+        return []
+    if existing:
+        if all(s.rstrip(".!") in existing.value and any(s.rstrip(".!") in e.quote for e in existing.evidence) for s in parts):
+            return []
+        if any(e.quote not in " ".join(parts) for e in existing.evidence):
+            return []
+    return parts
+
+
+def conflicting_caps(text):
+    """Compare stated spending limits, keeping exact passages for review."""
+    caps = {}
+    pattern = (r"\b(?:budget(?: is| of)?|cannot spend more than|can['’]t spend more than|spend up to)"
+               r"\s*[:=]?\s*(₹|INR|USD|\$|€|£|৳)\s*(\d[\d,]*(?:\.\d+)?)\s*(k\b|lakh\b)?")
+    for line in re.split(r"(?<=[.!?।])\s+|\n+", text):
+        if find(r"\b(?:if|range|between|per|monthly|from|or|optional|maybe)\b", line):
+            continue
+        for hit in re.finditer(pattern, line, re.I):
+            if len(hit[0]) > 500 or len(hit[2]) > 24:
+                continue
+            unit = hit[1].upper().replace("INR", "₹").replace("USD", "$")
+            scale = {"": 1, "k": 1000, "lakh": 100000}[(hit[3] or "").lower()]
+            caps[unit, float(hit[2].replace(",", "")) * scale] = hit[0].strip()
+    return list(caps.values())[-4:] if len(caps) > 1 else []
 
 
 def proposal_reason(row):
@@ -160,7 +204,7 @@ def reconcile(output, source, latest, previous):
 
     excluded = find(r"\b(?:do not want|don't want|no|without)\s+(?:online )?(?:ordering|orders),\s*(?:online )?payments?(?:,? (?:or|and) (?:customer |user )?registration)?\b", text)
     blocked = find(r"(?:not be able to|cannot|can't|must not|do not|no)\s+(?:purchase|buy|pay|checkout|online purchases?)\b[^.!?\n]{0,50}", text)
-    positive = find(r"\b(?:with|want|include|enable|allow|accept|need) (?:online )?payments?\b", text)
+    positive = find(r"\b(?:with|want|include|enable|allow|accept|need) (?:(?:online|razorpay|stripe|paypal) )?payments?\b", text)
     if positive and blocked and not find(r"(?:not|don't|never)\s*$", text[:positive.start()]):
         for field in ("scope", "commerce"):
             suggest(field, [positive[0], blocked[0]], "Payment and purchase instructions may conflict.",
@@ -247,6 +291,26 @@ def reconcile(output, source, latest, previous):
 
     qualified = rf"\b(?:optional(?:ly)?|would be nice|{CONDITION}|in the future|next phase|phase (?:2|two)|not necessary|might need|nice to have)\b"
 
+    if not previous:
+        complete = explicit_scope(text, rows.get("scope"))
+        if complete:
+            suggest("scope", complete, "Check the requested features against the original message.",
+                    value=" ".join(complete))
+
+        # A named payment method alone does not establish an ordering flow.
+        payment = passage(PAYMENT)
+        commerce = rows.get("commerce")
+        if (payment and "commerce" not in corrections and not find(OPEN + "|" + qualified, text)
+                and not (commerce and commerce.status == "disputed")
+                and len(re.findall(PAYMENT, text, re.I)) == 1 and text.count(payment) == 1):
+            method = find(PAYMENT, payment)[0]
+            if find(ORDER_FLOW, payment):
+                suggest("commerce", [payment], "The client specifies the payment method and ordering features.",
+                        value=payment)
+            elif not commerce or commerce.status == "unclear":
+                suggest("commerce", [payment], f"The client requested {method}.",
+                        "How should customers place their orders?")
+
     # A qualified feature cannot be proposed as an unconditional page or order.
     for key in ("pages", "commerce"):
         candidate = rows.get(key)
@@ -314,6 +378,11 @@ def reconcile(output, source, latest, previous):
                 suggest(key, [media[0]], "The proposal may include an excluded feature.",
                         "Which features should remain after applying these exclusions?")
 
+    caps = conflicting_caps(text)
+    if caps:
+        suggest("budget", caps, "The client gave different spending limits.",
+                "Which budget and currency should we use?", dispute=True)
+
     for key, row in list(rows.items()):
         if key not in corrections and key in TOPICS and key not in previous:
             quoted = " ".join(e.quote for e in row.evidence)
@@ -328,7 +397,8 @@ def reconcile(output, source, latest, previous):
         elif find(TECH, row.reason):
             row.reason = {
                 "disputed": "These instructions disagree. Ask the client which one applies.",
-                "unclear": "The client mentioned this but more detail is needed.",
+                "unclear": ("The client hasn’t said what the website should do." if key == "scope" and find(r"good website", text)
+                            else "The client mentioned this but more detail is needed."),
             }[row.status]
         if row.status == "pending_review":
             evidence = " ".join(e.quote for e in row.evidence)

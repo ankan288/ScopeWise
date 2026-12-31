@@ -38,6 +38,17 @@ export function LandingPage({
 
   useEffect(() => setMenuOpen(false), [page])
 
+  useEffect(() => {
+    if (!menuOpen) return
+    function close(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      setMenuOpen(false)
+      document.querySelector<HTMLButtonElement>('.landing-menu-btn')?.focus()
+    }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
+  }, [menuOpen])
+
   function navigate(event: MouseEvent<HTMLAnchorElement>, next: LandingRoute) {
     // Preserve normal browser behaviour for modified clicks (e.g. open in new tab).
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -82,6 +93,7 @@ export function LandingPage({
           </Suspense>
         </div>
       )}
+      <a className="skip-main" href="#main-content">Skip to content</a>
       <header className="landing-header">
         <div className="containerx between">
           <a
@@ -143,7 +155,7 @@ export function LandingPage({
         )}
       </header>
 
-      <main className={page === 'landing' ? 'landing-main landing-main--home' : 'landing-main'}>
+      <main id="main-content" tabIndex={-1} className={page === 'landing' ? 'landing-main landing-main--home' : 'landing-main'}>
         <div className="landing-page-content" key={page}>
           {page === 'landing' && <DuskHome start={onGetStarted} />}
           <Suspense fallback={<PageLoading />}>

@@ -8,8 +8,8 @@
   width: 100%;
   height: 100vh;
   height: 100dvh;
-  background: #fff;
-  color: #191930;
+  background: #F2FDFF;
+  color: #050F2A;
   isolation: isolate;
 }
 
@@ -34,7 +34,7 @@
   flex-shrink: 0;
   width: 10px;
   height: 10px;
-  background: var(--violet, #6241db);
+  background: var(--violet, #254F98);
   border-radius: 50%;
 }
 
