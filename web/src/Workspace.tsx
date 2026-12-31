@@ -10,8 +10,7 @@ import { useState, useRef, useEffect } from 'react'
 import { MotionConfig } from 'motion/react'
 import {
   KpiTile,
-  PaletteBar,
-  type CorbelPalette,
+  ThemePicker,
   type CorbelTheme,
 } from '@/components/ui/corbel-primitives'
 import {
@@ -175,7 +174,6 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     const timer = window.setTimeout(() => setWait(0), Math.max(0, waitUntil - Date.now()))
     return () => window.clearTimeout(timer)
   }, [waitUntil])
-  const [palette, setPalette] = useAppearance<CorbelPalette>('scopewise.palette', ['forest', 'mono', 'pastel', 'sage', 'ocean'], 'forest')
   const [theme, setTheme] = useAppearance<CorbelTheme>('scopewise.theme', ['dark', 'light'],
     window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
   const { notify, notification } = useToast()
@@ -937,13 +935,13 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     <MotionConfig reducedMotion="user">
       <div
         data-theme={theme}
-        data-palette={palette}
+        data-palette={portalToken ? 'forest' : 'slate'}
         className="cb relative isolate min-h-screen"
       >
         <header>
         <div className="containerx between">
           <div className="logo">
-            <img src={palette === 'forest' ? '/mark-forest.svg' : '/mark.svg'} width={40} height={40} alt="" />
+            <img src={portalToken ? '/mark-forest.svg' : '/mark-slate.svg'} width={40} height={40} alt="" />
             Scope<span>Wise</span>
           </div>
           <div className="workspace-nav">
@@ -973,12 +971,6 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                 <span>Projects</span>
               </button>
             )}
-            <PaletteBar
-              palette={palette}
-              theme={theme}
-              onPalette={setPalette}
-              onTheme={setTheme}
-            />
             <button
               className="headbtn"
               onClick={() => setModal('help')}
@@ -2329,6 +2321,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
         >
           {modal === 'profile' && authUser ? (
             <div className="help">
+              <ThemePicker theme={theme} onTheme={setTheme} />
               <div
                 className="card"
                 style={{ padding: 14, marginBottom: 16, borderRadius: 12 }}
