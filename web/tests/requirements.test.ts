@@ -69,3 +69,18 @@ test('Check changes across messages without flagging equal budgets', () => {
   for (const term of ['budget amounts','Payment instructions','timing requests','stakeholder','expansion']) assert.ok(result.includes(term),term)
   assert.deepEqual(inspectRequest([first,{id:'m1',text:'Budget INR 20k.'}],[]).risks,[])
 })
+
+test('vague site requests prompt for business, audience and features', () => {
+  const text = 'Make me a good website.'
+  const rows = intakeRows(text)
+  const scope = rows.find(r => r.field === 'scope')!
+  assert.match(scope.question, /business.*target audience.*features/)
+  assert.match(inspectRequest([{id:'m0',text}], rows).risks.join(' '), /target audience/)
+})
+
+test('duplicate clauses show one set of source notes without losing contradictions', () => {
+  const line = 'Show opening hours and trainer profiles.'
+  const notes = (text: string) => inspectRequest([{id:'m0',text}], []).items
+  assert.deepEqual(notes(line + ' ' + line), notes(line))
+  assert.ok(notes(line + ' Do not show trainer profiles.').length > notes(line).length)
+})

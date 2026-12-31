@@ -298,6 +298,21 @@ SOLO_SECONDS = 10
 ANALYSIS_SECONDS = 2 * PRIMARY_SECONDS + BACKUP_SECONDS + 2
 
 
+def single_brief(text):
+    """Keep one verbatim copy only when the entire message repeats."""
+    text = text.strip()
+    for boundary in re.finditer(r"(?<=[.!?।])\s+|\n\s*", text):
+        end = boundary.start()
+        if end > len(text) // 2:
+            break
+        block = text[:end]
+        if block and text.startswith(block, boundary.end()):
+            parts = text.split(block)
+            if not parts[0] and not parts[-1] and all(gap.isspace() for gap in parts[1:-1]):
+                return block
+    return text
+
+
 async def analyze_live(req: Analyze, send=None, fallback=None):
     primary = call = send or gemini
     backup = fallback or (grok if (send is None and grok_config()) else None)
@@ -363,8 +378,8 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
                 runtime.event("ai_retry", provider=name, stage=stage, retry_seconds=round(pause, 2))
                 await asyncio.sleep(pause)
 
-    source = {m.id: mask(m.text) for m in req.messages}
     latest = req.messages[-1].id
+    source = {m.id: mask(single_brief(m.text) if m.id == latest else m.text) for m in req.messages}
     previous = {d.field: d for d in req.current}
     data = {"catalog": CATALOG, **req.model_dump(include={"messages", "current"})}
     for message in data["messages"]:

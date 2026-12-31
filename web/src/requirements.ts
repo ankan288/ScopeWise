@@ -38,6 +38,8 @@ export function inspectRequest(messages: Message[], rows: Row[], changes: Change
     const clauses = m.text.split(/(?<=[.!?।])\s+|[;\n]+|,?\s+and\s+(?=optionally\b)|,?\s+but\s+(?=(?:our|the|we|i|customers|payment|online|you)\b)/i)
       .map(q => q.trim()).filter(q => q && !instruction.test(q.normalize('NFKC').replace(/\p{Cf}/gu,'')))
     const text = clauses.join(' ')
+    if (!history.length && /^(?:(?:please |make |build |create |i |need |want |me |a |an |good |simple |professional |modern |nice |new )*)(?:web ?site|site)[.!?]*$/i.test(text))
+      risks.add('What business is this for, who is the target audience, and what must visitors be able to do?')
     const prior = history.join(' ')
     history.push(text)
     const combined = history.join(' ')
@@ -51,7 +53,7 @@ export function inspectRequest(messages: Message[], rows: Row[], changes: Change
     if (history.some(t => t.split(/[.!?\n]/).some(q => !excluded.test(q) &&
         /all (?:its |the )?features|like amazon|marketplace|multi.vendor|real.time (?:tracking|chat)|video streaming/i.test(q))) &&
         (tight || /(?:within|in) (?:one|two|three|[123]) days?\b/i.test(combined)))
-      risks.add('Feasibility risk. Which essential features can fit the budget and deadline? Estimate the rest separately.')
+      risks.add('Feasibility risk. Which features are essential for launch? Can the budget increase or the deadline move?')
     if (/\b(?:agreed|originally|initially)\b/i.test(text) && /\b(?:now|additionally|also want|extra)\b/i.test(text))
       risks.add('Possible scope expansion. Compare the additions with the original agreement and recheck cost and delivery before accepting.')
     const speakers = new Set(history.flatMap(q => q.match(/\b(?:owner|manager|principal|administrator|director|founder)\b/gi) || []).map(s=>s.toLowerCase()))
@@ -66,7 +68,7 @@ export function inspectRequest(messages: Message[], rows: Row[], changes: Change
     const conflict = /(?:with|want|accept|enable|include) (?:online )?payments?/i.test(text) &&
       /(?:not be able to|cannot|no|without) (?:purchase|buy|online purchases?)/i.test(text)
     const timing = /within .{1,20}(?:weeks?|days?)/i.test(text) && /(?:deadline|timeline) (?:is )?flexible/i.test(text)
-    for (const quote of clauses) {
+    for (const quote of new Set(clauses)) {
       const kind = (timing && /deadline|weeks?|days?/i.test(quote)) ||
         (conflict && /payments?|purchase|buy/i.test(quote)) ? 'Disputed' : category(quote)
       const parts = listItems(quote)

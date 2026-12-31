@@ -18,8 +18,8 @@ REFERENCE = r"(?:like|similar to|reference(?: is)?|inspired by|মতো|moto)\s
 TECH = r"\b(?:null|claim|catalog(?:ue)?|schema|verdict|json|unsupported|field|candidate|pass [ab])\b"
 TOPICS = {
     "commerce": r"order|pay|checkout|cart|deposit|অর্ডার|পেমেন্ট|টাকা দে",
-    "deadline": VAGUE + r"|date|launch|deadline|week|month|day|quick|soon|deliver|সময়|তারিখ|দিন|সপ্তাহ|মাস|shomoy|din|\d",
-    "budget": r"budget|cost|price|quote|taka|rupee|inr|বাজেট|টাকা|দাম|[₹$৳]|\d",
+    "deadline": VAGUE + r"|\b(?:dates?|launch|deadlines?|timelines?|weeks?|months?|days?|quickly|quick|soon|deliver\w*|today|tomorrow|before|within)\b|\bby\s+\d|\b(?:19|20)\d{2}\b|\d[/-]\d|সময়|তারিখ|দিন|সপ্তাহ|মাস|shomoy|\bdin\b",
+    "budget": r"budge?t|cost|price|quote|taka|rupee|\b(?:inr|usd|eur|gbp|bdt)\b|বাজেট|টাকা|দাম|[₹$৳€£]|\b\d+(?:[.,]\d+)?[kK]\b",
     "pages": r"page|home|about|contact|পেজ|পৃষ্ঠা|হোম|যোগাযোগ",
     "style": REFERENCE + r"|look|style|design|reference|colour|color|brand|theme|ডিজাইন|রং",
     "content": r"supply|provide|content|text|photos?|images?|copy|দেব|দিব|ছবি|কনটেন্ট|debo|dibo",
@@ -179,11 +179,16 @@ def reconcile(output, source, latest, previous):
     if fixed and flexible:
         suggest("deadline", [fixed[0], flexible[0]], "The timing instructions disagree.",
                 "Who decides the launch date, and is the stated duration binding?", dispute=True)
+    elif fixed and find(r"\b(?:one|two|three|[123]) days?\b", fixed[0]) and find(
+        r"all (?:its |the )?features|like amazon|marketplace|multi.vendor|real.time (?:tracking|chat)|video streaming", text
+    ):
+        suggest("deadline", [fixed[0]], "The requested scope may not fit this short delivery window.",
+                "Can the deadline move? Which features must launch first, and can the budget increase?")
     elif fixed and not find(r"\b20\d\d\b", text):
         suggest("deadline", [fixed[0]], "The duration is known but its starting date is open.",
                 f"From which date should we count {fixed[0]}?")
 
-    amount = find(r"\bbudget(?: is| of)?\s*[:=]?\s*\d[\d,]*[kK]?\b", text)
+    amount = find(r"\bbudge?t(?: is| of)?\s*[:=]?\s*\d[\d,]*[kK]?\b", text)
     if amount and not find(r"₹|৳|\$|€|£|\b(?:inr|usd|eur|gbp|bdt|rupees|taka)\b", text):
         suggest("budget", [amount[0]], "The amount is stated without a currency.",
                 f"Which currency applies to “{amount[0][:160]}”?")
@@ -192,9 +197,11 @@ def reconcile(output, source, latest, previous):
         if uncertain:
             suggest("budget", [uncertain], "No maximum is stated.", "What amount and currency should we stay within?")
 
-    ref_name = find(r"(?:like|similar to|inspired by) (?:Netflix|Nike)(?:['’]s)?\b", text)
+    ref_name = find(r"(?:(?:like|similar to|inspired by) (?:Netflix|Nike)|Netflix[- ]style)(?:['’]s)?\b", text)
     if ref_name and not find(r"(?:not|avoid|don't)\s*$", text[:ref_name.start()]):
         suggest("style", [ref_name[0]], "A reference leaves the specific choices open.",
+                "Which Netflix features do you need at launch, such as video playback, search or watch progress?"
+                if find("Netflix", ref_name[0]) else
                 "Which elements should we use, such as layout, colours or navigation?")
     mobile = passage(r"must (?:work|display|function).*mobile|must be mobile.responsive")
     if mobile and "acceptance" not in rows:
@@ -250,9 +257,9 @@ def reconcile(output, source, latest, previous):
                 break
 
     for key, row in list(rows.items()):
-        if key not in corrections and key in TOPICS and not previous:
+        if key not in corrections and key in TOPICS and key not in previous:
             quoted = " ".join(e.quote for e in row.evidence)
-            if row.status == "unclear" and not find(TOPICS[key], quoted) and not find(TOPICS[key], text):
+            if row.status == "unclear" and not find(TOPICS[key], quoted):
                 del rows[key]
                 continue
         if row.status == "pending_review" and (

@@ -49,7 +49,9 @@ const profiles: Profile[] = [
 ]
 
 export function intakeRows(text: string): Row[] {
-  const questions = profiles.find(([pattern]) => pattern.test(text))?.[1]
+  const questions = profiles.find(([pattern]) => pattern.test(text))?.[1] ?? {
+    scope: 'What business is this site for, who is the target audience, and which features do visitors need?',
+  }
   return prioritize(blank().map(row => ({ ...row, question: questions?.[row.field] ?? row.question })), text)
 }
 
