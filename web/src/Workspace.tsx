@@ -993,55 +993,44 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
               </button>
             )}
             {authUser && !portalToken && (
-              <>
-                <UserDropdown
-                  user={{
-                    name: authUser.full_name,
-                    username: authUser.email,
-                    initials:
-                      authUser.full_name
-                        .trim()
-                        .split(/\s+/)
-                        .map((p) => p[0])
-                        .slice(0, 2)
-                        .join('')
-                        .toUpperCase() || 'U',
-                    status: userStatus,
-                  }}
-                  selectedStatus={userStatus}
-                  onStatusChange={(s) =>
-                    setUserStatus(s as 'online' | 'focus' | 'offline')
+              <UserDropdown
+                user={{
+                  name: authUser.full_name,
+                  username: authUser.email,
+                  initials:
+                    authUser.full_name
+                      .trim()
+                      .split(/\s+/)
+                      .map((p) => p[0])
+                      .slice(0, 2)
+                      .join('')
+                      .toUpperCase() || 'U',
+                  status: userStatus,
+                }}
+                selectedStatus={userStatus}
+                onStatusChange={(s) =>
+                  setUserStatus(s as 'online' | 'focus' | 'offline')
+                }
+                onAction={(action) => {
+                  if (action === 'profile' || action === 'change-password') {
+                    setPwCurrent('')
+                    setPwNext('')
+                    setPwConfirm('')
+                    setPwError('')
+                    setPwSuccess('')
+                    setPwEditing(action === 'change-password')
+                    setModal('profile')
+                  } else if (action === 'appearance') {
+                    setTheme(theme === 'dark' ? 'light' : 'dark')
+                  } else if (action === 'help') {
+                    setModal('help')
+                  } else if (action === 'logout') {
+                    logout()
+                  } else if (action === 'upgrade' || action === 'referrals') {
+                    notify('Coming soon')
                   }
-                  onAction={(action) => {
-                    if (action === 'profile' || action === 'change-password') {
-                      setPwCurrent('')
-                      setPwNext('')
-                      setPwConfirm('')
-                      setPwError('')
-                      setPwSuccess('')
-                      setPwEditing(action === 'change-password')
-                      setModal('profile')
-                    } else if (action === 'appearance') {
-                      setTheme(theme === 'dark' ? 'light' : 'dark')
-                    } else if (action === 'help') {
-                      setModal('help')
-                    } else if (action === 'logout') {
-                      logout()
-                    } else if (action === 'upgrade' || action === 'referrals') {
-                      notify('Coming soon')
-                    }
-                  }}
-                />
-                <button
-                  className="headbtn"
-                  onClick={logout}
-                  disabled={working}
-                  aria-label="Log out"
-                >
-                  <LogOut />
-                  <span>Log out</span>
-                </button>
-              </>
+                }}
+              />
             )}
           </div>
         </div>
