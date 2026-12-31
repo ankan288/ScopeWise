@@ -119,6 +119,7 @@ export type PortalData = {
   snapshot: Snapshot
 }
 export type Stage = {
+  omittedScope?: number[]
   messages: Message[]
   rows: Row[]
   suggestions: Change[]

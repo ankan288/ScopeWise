@@ -50,3 +50,43 @@ Use APP_MODE=live, GEMINI_API_KEY and GROQ_API_KEY. Override GEMINI_MODEL and GR
 - The build preloads the existing Latin DM Sans and Manrope font files (other language subsets remain available) and explicitly minifies JavaScript. Logo dimensions reserve a square before download; responsive CSS still controls the rendered size.
 - HTML remains `no-store` because a single React document can show private projects after sign-in or a client approval link; private API responses remain uncached too. Some browsers therefore report a back/forward cache limitation. Keep this safeguard rather than relaxing it for a Lighthouse score. Same-document public navigation still uses history state and cached static modules.
 - Test a fresh production build, ideally in a clean browser profile, on desktop and mobile. Lighthouse can measure only the greeting rather than the complete Home reveal, and a software-rendered GPU can distort GhostFibers timings. Check the actual page reveal and interaction separately.
+
+## AI jobs and multiple backend instances
+
+The React client requests asynchronous processing for live analysis and AI impact
+advice. The API returns HTTP 202 and an owner-scoped job ID; the browser polls
+`GET /v1/jobs/{id}` until a result is available. Legacy callers without
+`Prefer: respond-async` retain the synchronous contract. Manual and fixture
+analysis remain immediate. The existing SQLite database works locally; no
+additional package or Redis installation is needed. No new UI is required.
+
+- Deploy all replicas against **one PostgreSQL DATABASE_URL**, with the same
+  persistent **SESSION_SECRET**, provider configuration and R2 bucket. Local
+  SQLite and the development-only process secret are not multi-server production
+  settings. Database migrations create the new coordination tables automatically.
+- By default each API process runs one embedded worker. For separate workers,
+  set `AI_JOB_WORKER=external` on the API and run `python -m app.worker` from
+  `api/` in a separate process with identical database and provider settings.
+  Do not enable external mode without a running worker (jobs will wait/expire).
+- Queue claims are transactional, with a 90-second lease and at most two
+  attempts after worker interruption. At most 50 active jobs globally and four
+  per user; waiting input expires in 10 minutes and completed results expire
+  after 15 minutes. Private payloads are cleared on completion; no job content
+  is logged. Closing a browser stops polling, not the durable job. A worker
+  crash can repeat an external AI call; the lease prevents stale workers from
+  publishing results, not exactly-once billing by an AI provider.
+- Three consecutive transient provider failures open that provider's circuit
+  for 30 seconds; rate-limit responses respect retry hints (capped at 24 hours).
+  Recovery permits one half-open probe. Gemini and the configured fallback have
+  independent circuits. The existing process-local short-lived AI cache is
+  only an optimization; in PostgreSQL mode circuit state and request rate limits
+  are shared across replicas.
+- Send one unique `Idempotency-Key` per logical project save or client response
+  and reuse it for transport retries. Keys are scoped to the authenticated owner
+  or review token and operation. A different payload under the same key returns
+  409. Results are recorded in the same transaction as the write and retained for
+  24 hours; duplicate portal responses do not send another email. The browser
+  holds unresolved keys in memory for retries in the same page session.
+- This prepares the backend for horizontal scaling, but does not provision
+  replicas/load balancing or increase external AI quotas. Test production
+  PostgreSQL using a disposable database (`TEST_DATABASE_URL`) before scaling.

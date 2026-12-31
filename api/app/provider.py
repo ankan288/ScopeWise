@@ -212,31 +212,35 @@ def backup_name():
 
 
 async def attempt(name, call, stage, payload, limit):
-    wait = runtime.remaining(name)
+    generation, wait = await runtime.coordinated(runtime.admit, name)
     if wait:
         runtime.log.info("ai provider=%s stage=%s status=cooldown wait=%.2f", name, stage, wait)
         raise ProviderError(retry=True, status=429, delay=wait)
     start = time.monotonic()
     status = "cancelled"
+    kind, hint = "release", None
     try:
         value = await asyncio.wait_for(call(stage, payload), timeout=limit)
-        status = "200"
+        status, kind = "200", "success"
         return value
     except ProviderError as exc:
         status = exc.status or ("transport" if exc.retry else "unavailable")
         if exc.status == 429 or (exc.retry and exc.delay):
-            runtime.throttle(name, exc.delay)
+            kind, hint = "throttled", exc.delay
+        elif exc.retry:
+            kind = "failure"
         raise
     except (TimeoutError, httpx.TransportError, httpx2.TransportError) as exc:
         status = "timeout" if isinstance(exc, TimeoutError) else "transport"
+        kind = "failure"
         raise ProviderError(retry=True) from None
     except Exception:
         status = "invalid"
         raise ProviderError() from None
     finally:
-        runtime.log.info("ai provider=%s stage=%s status=%s ms=%d cooldown=%.2f",
-                         name, stage, status, (time.monotonic()-start)*1000,
-                         runtime.remaining(name))
+        await runtime.coordinated(runtime.outcome, name, generation, kind, hint)
+        runtime.log.info("ai provider=%s stage=%s status=%s ms=%d",
+                         name, stage, status, (time.monotonic()-start)*1000)
 
 
 def unique(rows):
@@ -275,12 +279,12 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
                     call = backup
                     using_backup = True
                     continue
-                wait = runtime.remaining(name)
+                wait = await runtime.coordinated(runtime.remaining, name)
                 # If both providers were throttled, retry the first to recover.
                 if using_backup and primary_retryable and (not exc.retry or
-                        runtime.remaining("gemini") < wait):
+                        await runtime.coordinated(runtime.remaining, "gemini") < wait):
                     name, call, using_backup = "gemini", primary, False
-                    wait = runtime.remaining(name)
+                    wait = await runtime.coordinated(runtime.remaining, name)
                 elif not exc.retry:
                     raise
                 if wait:

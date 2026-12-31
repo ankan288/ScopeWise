@@ -1,5 +1,7 @@
-"""Process-local AI admission, retry hints and single-flight responses."""
+"""Provider circuit breakers, retry hints, and process-local single-flight caching."""
 import asyncio
+from contextlib import contextmanager
+from . import reliability
 import hashlib
 import json
 import logging
@@ -13,6 +15,10 @@ from dataclasses import dataclass
 
 log = logging.getLogger("uvicorn.error")
 cooldowns = {}
+_circuits = {}
+FAILURE_THRESHOLD = 3
+OPEN_SECONDS = 30
+PROBE_SECONDS = 30
 _cache = OrderedDict()
 _pending = {}
 TTL = 90
@@ -46,13 +52,68 @@ def retry_delay(headers, details=None):
     return max((n for n in hints if math.isfinite(n) and n > 0), default=None)
 
 
+@contextmanager
+def circuit(name):
+    if reliability.distributed():
+        with reliability.circuit_state(name) as state:
+            yield state, time.time()
+    else:
+        state = _circuits.setdefault(name, dict(failures=0, open_until=0, probe_until=0, generation=0))
+        yield state, time.monotonic()
+
+
 def remaining(name):
-    return max(0, cooldowns.get(name, 0) - time.monotonic())
+    if reliability.distributed():
+        return reliability.circuit_wait(name)
+    with circuit(name) as (state, now):
+        return max(0, state["open_until"]-now, state["probe_until"]-now,
+                   cooldowns.get(name, 0)-now)
+
+
+def admit(name):
+    """Only one half-open probe; stale in-flight replies cannot reset the breaker."""
+    with circuit(name) as (state, now):
+        wait = max(0, state["open_until"]-now, state["probe_until"]-now,
+                   0 if reliability.distributed() else cooldowns.get(name, 0)-now)
+        if wait:
+            return None, wait
+        if state["open_until"]:
+            state["generation"] += 1
+            state["probe_until"] = now+PROBE_SECONDS
+        return state["generation"], 0
+
+
+def outcome(name, generation, kind, hint=None):
+    with circuit(name) as (state, now):
+        if state["generation"] != generation:
+            return
+        probing = bool(state["probe_until"])
+        if kind == "success":
+            state.update(failures=0,open_until=0,probe_until=0)
+        elif kind == "throttled":
+            delay = min(hint or (2 + random.random()), 86400)
+            state.update(open_until=now+delay, probe_until=0, generation=generation+1)
+        elif kind == "failure":
+            state["failures"] += 1
+            if probing or state["failures"] >= FAILURE_THRESHOLD:
+                state.update(open_until=now+OPEN_SECONDS, probe_until=0, generation=generation+1)
+        elif probing:
+            # Cancelled or non-transient errors do not leave a probe stuck.
+            state.update(open_until=now+1,probe_until=0,generation=generation+1)
+
+
+async def coordinated(fn, *args):
+    if reliability.distributed():
+        return await asyncio.to_thread(fn, *args)
+    return fn(*args)
 
 
 def throttle(name, hint):
-    delay = hint or (2 + random.random())
-    cooldowns[name] = max(cooldowns.get(name, 0), time.monotonic() + delay)
+    # Retained for callers/tests of the original cooldown API.
+    with circuit(name) as (state, now):
+        state["open_until"] = max(state["open_until"], now+min(hint or (2+random.random()),86400))
+        state["generation"] += 1
+        state["probe_until"] = 0
 
 
 @dataclass
