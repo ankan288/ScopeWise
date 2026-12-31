@@ -1,7 +1,7 @@
 import { Check, Moon, Palette, Sun } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-const palettes = { royal: 'Royal Blue', pastel: 'Pastel', mono: 'Mono', ocean: 'Ocean', sage: 'Sage' }
+const palettes = { forest: 'Forest Gold', pastel: 'Pastel', mono: 'Mono', ocean: 'Ocean', sage: 'Sage' }
 export type CorbelPalette = keyof typeof palettes
 export type CorbelTheme = 'light' | 'dark'
 

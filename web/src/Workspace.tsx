@@ -151,7 +151,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const [skip, setSkip] = useState<Key[]>([])
   const [waitUntil, setWait] = useState(0)
   const [liveUnavailable, setLiveUnavailable] = useState(false)
-  const [palette, setPalette] = useAppearance<CorbelPalette>('scopewise.palette', ['royal', 'mono', 'pastel', 'sage', 'ocean'], 'royal')
+  const [palette, setPalette] = useAppearance<CorbelPalette>('scopewise.palette', ['forest', 'mono', 'pastel', 'sage', 'ocean'], 'forest')
   const [theme, setTheme] = useAppearance<CorbelTheme>('scopewise.theme', ['dark', 'light'],
     window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
   const { notify, notification } = useToast()
@@ -862,7 +862,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
         <header>
         <div className="containerx between">
           <div className="logo">
-            <img src="/mark.svg" width={40} height={40} alt="" />
+            <img src={palette === 'forest' ? '/mark-forest.svg' : '/mark.svg'} width={40} height={40} alt="" />
             Scope<span>Wise</span>
           </div>
           <div className="workspace-nav">
