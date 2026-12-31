@@ -1,27 +1,93 @@
-# ScopeWise • Team Olympus
+# ScopeWise
 
-[Open ScopeWise](https://scopewise-pi.vercel.app/) · [CodePulse Round 2 walkthrough](evidence/submission.md) · [Production setup](docs/hosting.md) · [Reliability and staging](docs/reliability.md)
+**Turn client messages into a project brief that both sides can review.** ScopeWise helps freelancers and small agencies decide what a quote covers, identify unanswered questions and track changes after approval.
 
-ScopeWise helps a freelancer turn a website request into a versioned, evidence-backed brief. Review exact source quotes, resolve open questions, detect scope creep, track readiness (0–100%), compare versions, export a PDF, and collect client sign-off for a specific version.
+[Open ScopeWise](https://scopewise-pi.vercel.app/) · [Source](https://github.com/ankan288/ScopeWise) · [Sample conversation](fixtures/v5-analyze.json) · [Hosting guide](docs/hosting.md) · [CI checks](https://github.com/ankan288/ScopeWise/actions/workflows/verify.yml)
 
-Key capabilities:
-- **Two-pass AI review + fallback:** Gemini extraction & contextual verification (`gemini-3-flash-preview`) with automatic Groq/Grok fallback (`GROQ_API_KEY` / `GROK_API_KEY`), plus deterministic manual review.
-- **Scope creep & change orders:** Detects new payment/WhatsApp ordering, deadline, and budget changes while filtering English and Hindi/Banglish negations; tracks change-order estimates and supersedes old brief terms cleanly.
-- **Project dashboard & filters:** Persistent SQLite (local) or PostgreSQL (hosted) workspace with composable Status, Client, and Readiness filter chips.
-- **Client approval portal & PDF export:** Shareable version-specific review links (`?portal=`) with per-requirement comments, approval certificates, and downloadable PDFs.
-- **Security & reliability:** Argon2id password hashing, signed `HttpOnly` session cookies, RBAC (`owner`, `editor`, `viewer`), parameterized queries, proxy-aware rate limiting, background job queue (`app.worker`), and telemetry/backup ops.
+A bakery approves a view-only website for up to INR 25,000. Later, the client asks, “Can we take deposits online?” ScopeWise brings the original payment exclusion back into review. The freelancer can clarify the request or price a change while keeping the approved version available.
+
+## Try the product
+
+Create an account or sign in. Use fictional data for a demonstration. A client can review a shared version without a workspace account.
+
+| Step | Action | What to check |
+| --- | --- | --- |
+| 1. Capture | Paste the request or preview a supported file. | Check the extracted text before analysis. |
+| 2. Review | Open a proposed decision and compare it with the highlighted words. | Confirm, edit, dispute or keep the item open. |
+| 3. Clarify | Copy open questions and add the client's reply. | Watch the blocking decisions change as you save each version. |
+| 4. Share | Export the PDF or copy a private client link. | The client can comment, request changes or approve the version. |
+| 5. Revise | Add a new request, compare earlier terms and prepare an estimate. | Check the revised cost, delivery date and remaining exclusions before asking for approval again. |
+
+**For a repeatable walkthrough**, use the local fixture mode described below. Hosted responses depend on the configured provider. In the bakery example the blocker counts are **5 → 2 → 0 → 1 → 0**. The deposit question reopens a decision after version 3. The final clarification keeps the site view-only. A separate change-order exercise adds payments, preserves the ordering exclusion and updates the total to INR 35,000 and delivery to 20 February 2027.
+
+## Workspace and client features
+
+- **Projects and profile.** Search projects or clients, combine status, client and readiness filters, switch light or dark mode from Profile, and reopen a saved project after signing in.
+- **Intake.** Preview text or chat exports, plain-text email, DOCX, PDFs and screenshots. OCR can misread text. Browser dictation and uploaded recordings have different requirements.
+- **Evidence review.** Compare suggestions with original messages. Review ambiguous details, missing information, conflicting permissions and features deferred to a later phase. A readiness score tracks unresolved decisions. It does not measure model confidence.
+- **Changes and approvals.** Compare versions, review proposed additions, estimate hours and cost, adjust delivery, export agreements and track client responses. Revoke pending links or draft reminders from Projects.
+- **Recovery.** A failed analysis can fall back to limited or manual review. Recheck the source before saving. A failed save requires a retry.
+
+## Quick start from source
+
+Use Python 3.12 in an activated virtual environment and Node.js 24 with npm. Run these commands from the repository root. The local demo uses SQLite and the built-in bakery fixture by default. It needs no AI credentials.
+
+```sh
+python -m pip install -r api/requirements.txt
+npm --prefix web ci
+npm --prefix web run build
+cd api
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+Open [the local app](http://127.0.0.1:8000) or [API documentation](http://127.0.0.1:8000/docs). For frontend development run `npm --prefix web run dev` from the repository root in a second terminal. Rebuild the UI and restart FastAPI after changing the bundled frontend. For OCR, install Poppler and Tesseract with English, Bengali and Hindi language data.
+
+## What runs where
+
+| Layer | Implementation | Responsibility |
+| --- | --- | --- |
+| Browser | React, TypeScript, Vite, Tailwind CSS, jsPDF | Editor, dashboard, client portal and PDF generation |
+| API | FastAPI, Pydantic, Uvicorn on Render | Sessions, project ownership, evidence checks, readiness and job status |
+| Storage | Neon PostgreSQL when hosted, SQLite locally | Projects, versions, sessions and review history |
+| Analysis | Gemini, optional Groq fallback, local rules | Propose terms, check context and help users recover when a provider fails |
+| Optional services | Cloudflare R2 and Resend | Retain private originals and send invitations when configured |
+
+Vercel serves the frontend. Set `RENDER_API_ORIGIN` on Vercel and leave `VITE_API_BASE_URL` empty for same-origin browser sessions. Keep provider and database credentials server-side. See [deployment settings](docs/hosting.md) and [backup and recovery](docs/reliability.md).
+
+### How the review works
+
+[Pass A](prompts/extract.md) proposes fields and source quotes. The API validates the proposals against the messages. [Pass B](prompts/verify.md) checks meaning against the conversation and prior decisions. The reviewer makes the final call. An online menu alone does not establish that customers can place orders.
+
+The main API routes are `POST /v1/intake`, `POST /v1/analyze`, `POST /v1/check`, `POST /v1/scope-creep`, `POST /v1/impact`, `GET /v1/jobs/{job_id}`, `GET` and `POST /v1/projects`, and `POST /v1/portal/{token}/respond`. See [route handlers](api/app/main.py) and [contracts](contracts).
+
+## Verification record
+
+Local run on 1 January 2027 against [b670087](https://github.com/ankan288/ScopeWise/commit/b67008700c40e22241357fd8eecd2985affd5759), using disposable databases and fictional input.
+
+| Check | Result | Reproduce from the repository root |
+| --- | --- | --- |
+| Backend | 222 passed, including PostgreSQL checks | `(cd api && python -m pytest -q)` |
+| Web | 110 passed | `npm --prefix web run test:ci` |
+| Production bundle | Built successfully | `npm --prefix web run build` |
+| Operations | 9 passed | `python -m pytest -q ops` |
+| Main browser journey | Passed | `python tests/browser.py` |
+| Additional browser journey | Passed | `python tests/additional.py` |
+
+Use a disposable PostgreSQL database for `TEST_DATABASE_URL`. The operations checks need PostgreSQL command-line tools and pyrage. See [CI prerequisites](.github/workflows/verify.yml). The [100-case benchmark](web/tests/benchmark.test.ts) is part of the web suite. All 100 synthetic cases passed. This does not predict accuracy on unseen client conversations.
+
+Browser coverage included English, Banglish and Bengali review, authentication, phone-sized layouts, PDF content, client responses, revoked links, change orders and failure recovery. The tests simulated R2 and Resend. Real email delivery, cloud storage, microphone quality, live AI and production capacity remain separate checks. The [feedback log](evidence/feedback.csv) has no independent participant entries yet.
+
+## Team Olympus · CodePulse Round 2
+
+**Ankan Ghosh** built the backend, model integration, evidence checks and revision handling, and tested recovery. **Mehali Basu** designed the review experience, built the editable brief and connected it to the API.
+
+[Contribution record](evidence/contributions.csv) · [Project submission](evidence/submission.md) · [Editable diagrams](evidence/ScopeWise_Diagrams.drawio) · [External resources](evidence/resources.csv) · [Third-party notices](THIRD_PARTY.md)
+
+## Access and data handling
 
 Sign in to access your own projects. Every new account starts as an editor, including the first. Editors and owners can create, change and delete their own projects. Viewers have read-only access. Existing role assignments are preserved. If role administration is needed, verify the account offline and run `python provision_owner.py EMAIL` from api/ against the intended database. Accounts never share a project list. Reviewers use a version-specific link. A typed name is not identity verification.
 
 Use the same origin for the app and API. Login is required for every workspace action, including fixture mode. The old REQUIRE_AUTH switch no longer bypasses login. The password recovery link is hidden. Sessions use a keyed digest stored in the active database. Render generates SESSION_SECRET for new Blueprint deployments. For an existing service, set SESSION_SECRET once in the service environment using a private random value generated with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Keep the value out of Git. Local runs without a configured secret use a fresh process key. Restarting with a new key or upgrading from the previous session format requires another login. Use HTTPS and COOKIE_SECURE=true in production. The hosted Blueprint requires Neon PostgreSQL. Preserve any legacy disk until the migration is verified. Check hosting costs before deploying.
-
-## Round 2
-
-[Editable workflow and architecture diagrams](evidence/ScopeWise_Diagrams.drawio) · [Participant feedback log](evidence/feedback.csv)
-
-The hosted app uses Neon PostgreSQL. Use manual review if AI is busy and share the review link directly. Retaining original files in R2 and sending Resend invitations require additional configuration.
-
-See the [submission record](evidence/submission.md), [test results](evidence/TESTS.md) and [contribution evidence](evidence/contributions.csv). The demo uses fictional data. After launching, choose **Create Account** for your workspace or log in to an existing one. The reviewer only needs the version-specific link.
 
 ## Start on Windows
 
@@ -29,9 +95,9 @@ See the [submission record](evidence/submission.md), [test results](evidence/TES
 2. Double-click **Start_BriefReady.bat**. The launcher creates a project-local virtual environment and installs the pinned dependencies on first run. Initial setup needs internet. A source checkout needs Node.js 24 to build the UI. A packaged demo containing web/dist only needs Python.
 3. The browser should open automatically. If it does not, open the local address printed in the terminal. Keep that window open. Press Ctrl+C to stop the service.
 
-On Linux or macOS, run `python3.12 start.py` from the extracted folder. If you prefer a manual start, use the instructions below. Do not open web/dist/index.html directly. FastAPI serves both the compiled UI and the API. It tries port 8000 by default. The local launcher picks an available port if that one is occupied.
+On Linux or macOS, run `python3.12 start.py` from the extracted folder. If you prefer a manual start, use the quick start above. Do not open web/dist/index.html directly. FastAPI serves both the compiled UI and the API. It tries port 8000 by default. The local launcher picks an available port if that one is occupied.
 
-**Data handling** — Drafts stay in the current tab. Saved versions, client details, comments and approval links persist in Neon when hosted. The local demo uses SQLite at `api/scopewise.db` on a fresh installation. Use `SCOPEWISE_DB_PATH` to select a database. Use **Projects → Open** after a refresh. Reset clears the workspace. Deleting a project removes its history and links from the database. Keep the database outside the web root and source control.
+**Data handling** — The initial unsaved request can persist in browser local storage under the account ID. Clear it on a shared device. Save a version to preserve the reviewed decisions. Saved versions, client details, comments and approval links persist in Neon when hosted. The local demo uses SQLite at `api/scopewise.db` on a fresh installation. Use `SCOPEWISE_DB_PATH` to select a database. Use **Projects → Open** after a refresh. Reset clears the workspace. Deleting a project removes its history and links from the database. Keep the database outside the web root and source control.
 
 ### Upgrading an existing installation
 
@@ -88,29 +154,7 @@ The example value matches the repository configuration. Use a model accessible t
 |---|---|
 | fixture | Default. Guided bakery suggestions from checked-in JSON. Other inputs use manual review. |
 | manual | No model calls. The user enters decisions and confirms their evidence. |
-| live | Gemini suggestions. Manual recovery on a provider error or missing key. |
-
-## Run from source
-
-With a Python 3.12 virtual environment activated, start from the project root.
-
-```sh
-python -m pip install -r api/requirements.txt
-cd api
-python -m pytest -q
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
-```
-
-Build the frontend with `cd web && npm ci && npm run build` before starting the API from source. The app is served at [localhost](http://127.0.0.1:8000). Interactive [API docs](http://127.0.0.1:8000/docs) are available. For live reload of the frontend, use another terminal with Node.js 24 from the project root.
-
-```sh
-cd web
-npm ci
-npm run test:ci
-npm run dev
-```
-
-Vite proxies /health and /v1 to the local API. To update the bundled app, run `npm run build` inside web/ and restart FastAPI. For Vercel, set RENDER_API_ORIGIN in Vercel and keep VITE_API_BASE_URL empty to preserve the same browser origin for cookie sessions. Production keys belong only on the server.
+| live | Gemini suggestions with optional provider fallback. Limited or manual review remains available when live analysis is unavailable. |
 
 ## Browser and live verification
 
@@ -136,7 +180,7 @@ docker build -t scopewise:0.1.0 .
 docker run --rm -v scopewise-data:/data -p 127.0.0.1:8000:8000 scopewise:0.1.0
 ```
 
-Pass `--env-file api/.env` before the image name to choose a mode. The container uses one service with the UI bundled. The Docker image writes to /data. Render uses DATABASE_URL. For local SQLite, attach a writable volume and set SCOPEWISE_DB_PATH to a file on it. Use one API instance with SQLite. The tested path is the local Python service. Set billing limits before public live access. The built-in live analysis throttle is per process.
+Pass `--env-file api/.env` before the image name to choose a mode. The container uses one service with the UI bundled. The Docker image writes to /data. Render uses DATABASE_URL. For local SQLite, attach a writable volume and set SCOPEWISE_DB_PATH to a file on it. Use one API instance with SQLite. The tested path is the local Python service. Set billing limits before public live access. See the reliability guide for rate limits and shared state.
 
 ## Project map
 
@@ -144,7 +188,7 @@ Pass `--env-file api/.env` before the image name to choose a mode. The container
 |---|---|
 | [api/app](api/app) | Strict Pydantic models, PostgreSQL and SQLite storage, client portal, provider and readiness rules |
 | [web/src](web/src) | React workspace, editor, version handling, copy and manual recovery |
-| [web/dist](web/dist) | Generated frontend served by FastAPI, excluded from Git |
+| `web/dist` | Generated frontend served by FastAPI, excluded from Git |
 | [contracts](contracts), [prompts](prompts), [fixtures](fixtures) | Design contract, live system instructions and five fictional revisions |
 | [Release checks](evidence/TESTS.md) | Results, limitations and browser screenshots |
 | [Build guide](BriefReady_Build_Guide.pdf) | Original planning document. The live source and this README describe the implemented release. |
@@ -157,7 +201,7 @@ The app supports one website conversation per brief of up to ten messages with 4
 
 ## Change review and operations
 
-* Open **Import a message or voice note** to preview UTF-8 chat exports, plain-text EML, DOCX paragraphs, PDF text from the first 20 pages, or screenshots. The server accepts up to 4 MiB. Trim the preview to 4,000 characters per message. For local installs, add Poppler (pdftotext) and Tesseract with English, Bengali and Hindi data to PATH. Docker includes them. Browser dictation depends on browser support. Consented recording uploads require live Gemini. Obtain client permission before sharing sensitive material.
+* Open **Import a message or voice note** to preview UTF-8 chat exports, plain-text EML, DOCX paragraphs, PDF text from the first 20 pages (with OCR on up to five pages if no text is extracted), or screenshots. The server accepts up to 4 MiB. Trim the preview to 4,000 characters per message. For local installs, add Poppler (pdftotext) and Tesseract with English, Bengali and Hindi data to PATH. Docker includes them. Browser dictation depends on browser support. Consented recording uploads require live Gemini. Obtain client permission before sharing sensitive material.
 * In **Brief**, use **Change estimate, negotiation & documents**. Verify hours, rate, baseline and added days. The local quote uses whole currency units. AI suggestions in English, Hindi or Bengali use the configured live provider and never modify the quote automatically. Review the text templates before sending. Saving a change appends its terms and resets approval. A certificate records a named portal response only.
 * New approval links last 1 to 30 days, default 7. Existing links expire seven days after creation on upgrade. Keep links private. Anyone holding a valid link can view the version including source messages. Choose **Projects** to revoke a pending link, see review deadlines or draft a reminder in the local email client. Confirmed requirements can receive individual comments. A revision requires **Request changes**. The open brief checks for a client response every ten seconds while idle. The dashboard counts current approvals and saved revisions.
 * Use RESEND_API_KEY and RESEND_FROM. Local installations can alternatively use SMTP over TLS. On the same host with the same database and environment, optionally schedule `cd api && python -m app.reminders` hourly. This sends owners one reminder in the final 24 hours of each pending review. Client reminders stay under user control.
