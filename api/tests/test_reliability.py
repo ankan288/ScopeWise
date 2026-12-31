@@ -65,6 +65,7 @@ def test_queue_worker_and_owner_isolation(monkeypatch):
         assert result.status_code == 200, result.text
         assert result.json()["request_id"] == body["request_id"]
         assert calls == [body["request_id"]]
+        assert result.headers["X-Job-Complete"] == "1"
         assert result.headers["cache-control"] == "no-store"
 
 
@@ -181,3 +182,47 @@ def test_queue_impact_response(monkeypatch):
             time.sleep(.05)
         assert result.status_code == 200
         assert result.json()["suggested_hours"] == 3
+
+
+def test_ai_limits_are_independent_and_atomic():
+    for _ in range(8):
+        assert main.ai_limit("first") is None
+    assert main.ai_limit("first").status_code == 429
+    assert len(main.recent) == 8
+    assert main.ai_limit("second") is None
+    assert reliability.allow_rate("global", 2, ("a", 1))
+    assert not reliability.allow_rate("global", 2, ("a", 1))
+    assert reliability.allow_rate("global", 2, ("b", 1))
+    assert not reliability.allow_rate("global", 2, ("c", 1))
+
+
+def test_book_club_is_not_booking():
+    from types import SimpleNamespace
+    from app.contracts import informational
+    text = "Informational website for a book club."
+    assert informational([SimpleNamespace(text=text)])
+    assert not informational([SimpleNamespace(text=text + " Book tickets online.")])
+
+
+def test_launcher_builds_after_edits_and_removals(tmp_path, monkeypatch):
+    import runpy
+    launcher = runpy.run_path(str(ROOT / "start.py"))
+    calls = []
+    def build(cmd, **kwargs):
+        calls.append(cmd[1])
+        (tmp_path / "dist").mkdir(exist_ok=True)
+        (tmp_path / "dist/index.html").write_text("built")
+    monkeypatch.setattr(launcher["subprocess"], "run", build)
+    for name in ("src", "node_modules"):
+        (tmp_path / name).mkdir()
+    for name in ("package.json", "package-lock.json", "src/app.ts"):
+        (tmp_path / name).write_text("initial")
+    launch = launcher["build_frontend"]
+    launch(tmp_path)
+    launch(tmp_path)
+    assert calls == ["ci", "run"]
+    (tmp_path / "src/app.ts").write_text("updated")
+    launch(tmp_path)
+    (tmp_path / "src/app.ts").unlink()
+    launch(tmp_path)
+    assert calls == ["ci", "run", "run", "run"]

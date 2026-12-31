@@ -58,7 +58,7 @@ export function reviewLabel(row: Row, change?: Change) {
 
 // Mirrors the exception to the API's commerce priority floor.
 const info = /\b(?:informational|brochure|portfolio|opening hours|business hours|fitness classes|class schedule|visiting hours|contact details|display information)\b|খোলার সময়/i
-const transaction = /\b(?:orders?|ordering|pay|payments?|paid|checkout|cart|deposits?|book|booking|bookings|shop|store|e-?commerce|subscriptions?|purchase|sell|buy|fees?|donations?|reservations?)\b|অর্ডার|পেমেন্ট|বুকিং|কেনা|বিক্রি/i
+const transaction = /\b(?:orders?|ordering|pay|payments?|paid|checkout|cart|deposits?|book(?![\s-]+clubs?\b)|booking|bookings|shop|store|e-?commerce|subscriptions?|purchase|sell|buy|fees?|donations?|reservations?)\b|অর্ডার|পেমেন্ট|বুকিং|কেনা|বিক্রি/i
 
 export function prioritize(rows: Row[], text: string, changes: Change[] = []): Row[] {
   const secondary = info.test(text) && !transaction.test(text) && !changes.some(c => c.field === 'commerce')
@@ -81,6 +81,7 @@ export function scopeParts(change: Change): ScopePart[] {
   for (const evidence of change.evidence) {
     if (/\b(?:no|never|not|without|except|unless|if|or|maybe|might|instead|only|ignore)\b|n['’]t\b|\?/i.test(evidence.quote)) return []
     for (const clause of evidence.quote.split(/(?<=[.!।])\s+|\n+/).map(s => s.trim()).filter(Boolean)) {
+      if (/^(?:we|i|(?:the )?client)\s+(?:will|can|shall)\s+(?:provide|supply|send)\b.*\b(?:photos?|images?|text|copy|content|logos?)\b/i.test(clause)) continue
       const match = clause.match(/^(.+?\b(?:see|view|display|show|list)\s+)(.+?)(?:\s+and\s+)(.+?)[.!]?$/i)
       if (match && !/\b(?:can|must|should|book|pay|register|sign|download|buy|submit|view|see|show|display)\b/i.test(match[3])) {
         for (const object of match.slice(2)) parts.push({label: match[1] + object, evidence})

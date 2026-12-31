@@ -1,12 +1,14 @@
 import { useState } from 'react'
-import { request } from './api'
+import { request, jobTimeout } from './api'
 import { formatBrief, quote, type Snapshot, type Order } from './domain'
 export default function Impact({
   snapshot: s,
+  owner,
   title,
   busy,
   publish,
 }: {
+  owner: string
   snapshot: Snapshot
   title: string
   busy: boolean
@@ -44,12 +46,12 @@ export default function Impact({
   async function advise() {
     P(true)
     try {
-      const a = await request('/v1/impact', AbortSignal.timeout(120000), {
+      const a = await request('/v1/impact', AbortSignal.timeout(jobTimeout), {
         ...o,
         tone,
         language,
         brief,
-      })
+      }, 'POST', owner)
       R(
         [
           'AI estimate · ' + a.suggested_hours + ' h. Verify before quoting.',

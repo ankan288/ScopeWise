@@ -80,7 +80,7 @@ import {
   type PendingApproval,
   type PortalData,
 } from './domain'
-import { ApiError, request } from './api'
+import { ApiError, request, jobTimeout } from './api'
 
 type View = 'questions' | 'brief' | 'history'
 type Mode = 'fixture' | 'manual' | 'live' | 'offline' | 'loading'
@@ -175,6 +175,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const [portalBusy, setPortalBusy] = useState(false)
   const [portalErr, setPortalErr] = useState('')
   const [pdfBusy, setPdfBusy] = useState(false)
+  const scopeAttempt = useRef(0)
   const controller = useRef<AbortController | null>(null)
   const current = history.at(-1)
   const version = (current?.version || 0) + 1
@@ -484,12 +485,13 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     controller.current = ctrl
     setBusy(true)
     setError('')
-    const timer = setTimeout(() => ctrl.abort(), 120000)
+    const queued = path === '/v1/analyze'
+    const timer = setTimeout(() => ctrl.abort(), queued ? jobTimeout : 120000)
     const request_id = crypto.randomUUID?.() || Date.now().toString()
     try {
-      const data = await request(path, ctrl.signal, { ...payload, request_id })
+      const data = await request(path, ctrl.signal, queued ? payload : { ...payload, request_id }, 'POST', authUser?.id)
       if (controller.current !== ctrl) return
-      if (data.request_id !== request_id) throw new Error()
+      if (!queued && data.request_id !== request_id) throw new Error()
       await apply(data, ctrl.signal)
     } catch (e) {
       if (controller.current !== ctrl) return
@@ -510,6 +512,26 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
       }
     }
   }
+  async function checkScope(next: Stage['messages'], rulesOnly: boolean) {
+    if (next.length < 2 || !current?.decisions) return
+    const attempt = ++scopeAttempt.current
+    const update = (patch: Partial<Stage>) => setStage(prev =>
+      prev?.messages === next && attempt === scopeAttempt.current ? { ...prev, ...patch } : prev)
+    update({ scopeChecking: true, rulesOnly })
+    try {
+      const request_id = crypto.randomUUID?.() || Date.now().toString()
+      const sc = await request('/v1/scope-creep' + (rulesOnly ? '?rules_only=true' : ''),
+        AbortSignal.timeout(20000), { request_id, messages: next, current: current.decisions })
+      if (sc?.request_id !== request_id || !Array.isArray(sc.alerts)) throw new Error()
+      const partial = !rulesOnly && mode === 'live' && sc.mode !== 'live'
+      update({ scopeCreep: sc.alerts, scopeChecking: false,
+        scopeError: partial ? 'Only basic scope checks ran. The AI check was unavailable.' : undefined })
+    } catch (e) {
+      update({ scopeChecking: false, scopeError: e instanceof ApiError && e.code === 429
+        ? 'Scope check is busy. Retry in a minute.' : 'Scope check failed. Review changes before saving.' })
+    }
+  }
+
   function analyze(manual: boolean) {
     if (mode === 'loading')
       return setError('Please wait for the connection check.')
@@ -544,24 +566,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
       })
       setActive(out?.changes[0]?.field || 'scope')
       setError('')
-      if (next.length > 1 && current?.decisions) {
-        const endpoint = manual || analysisFailed ? '/v1/scope-creep?rules_only=true' : '/v1/scope-creep'
-        request(endpoint, AbortSignal.timeout(16000), {
-          request_id: globalThis.crypto?.randomUUID?.() || Date.now().toString(),
-          messages: next,
-          current: current.decisions,
-        })
-          .then((sc) => {
-            if (sc?.alerts?.length) {
-              setStage((prev) =>
-                prev?.messages === next
-                  ? { ...prev, scopeCreep: sc.alerts }
-                  : prev,
-              )
-            }
-          })
-          .catch(() => {})
-      }
+      void checkScope(next, manual || analysisFailed)
       goTop()
     }
     if (manual)
@@ -619,6 +624,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
           editOnly: false,
           analysisFailed: false,
         })
+        void checkScope(msgs, false)
         setActive(out.changes[0]?.field || 'scope')
         setError('')
       },
@@ -1383,6 +1389,15 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                     )}
                   </div>
                 )}
+                {stage.scopeError && (
+                  <div role="alert" className="notice between wrap gap-2">
+                    <span>{stage.scopeError}</span>
+                    <button className="secondary" disabled={busy || stage.scopeChecking}
+                      onClick={() => checkScope(stage.messages, !!stage.rulesOnly)}>
+                      Retry scope check
+                    </button>
+                  </div>
+                )}
                 {!!stage.scopeCreep?.length && (
                   <div
                     className="card creep-card"
@@ -2009,6 +2024,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                             <>
                             <Impact
                               key={projectId + ':' + shown.version}
+                              owner={authUser?.id || ''}
                               snapshot={shown}
                               title={project}
                               busy={working || history.length >= 30}

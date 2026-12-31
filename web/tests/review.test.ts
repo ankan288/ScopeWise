@@ -69,3 +69,17 @@ test('Scope checklist preserves the full exact source for each selected requirem
 test('Correct grammar for zero, one and multiple suggestions', () => {
   assert.deepEqual([0,1,2].map(suggestionCount), ['0 suggestions left','1 suggestion left','2 suggestions left'])
 })
+
+test('Book clubs do not imply transactions, bookings still do', () => {
+  const club = 'Informational website for a book club.'
+  const priority = (s: string) => intakeRows(s).find(r => r.field === 'commerce')?.priority
+  assert.equal(priority(club), 'medium')
+  assert.equal(priority(club + ' Book a visit.'), 'high')
+})
+
+test('Content ownership does not become a website feature in a combined quote', () => {
+  const parts = scopeParts({field:'scope', status:'pending_review', value:gym, reason:'Requested.',
+    evidence:[{source:'m0',quote:gym + ' We will provide the photos.'}]})
+  assert.equal(parts.length, 3)
+  assert.doesNotMatch(selectedScope(parts, []).value!, /photos/)
+})

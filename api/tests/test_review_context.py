@@ -27,3 +27,15 @@ def test_gym_reason_describes_quoted_features():
     reason = result.changes[0].reason
     assert "opening hours" in reason and "classes" in reason
     assert "catalog" not in reason and "claim" not in reason
+
+
+def test_supplied_photos_belong_to_content():
+    text = "Build a gym website. Show opening hours. We will provide the photos."
+    change = Change(field="scope", status="pending_review", value=text,
+                    evidence=[Evidence(source="m0", quote=text)], reason="Requested.")
+    result = reconcile(Analysis(request_id="gym", base_version=0, changes=[change], warnings=[]),
+                       {"m0": text}, "m0", {})
+    fields = {row.field: row for row in result.changes}
+    assert fields["scope"].value == "Build a gym website. Show opening hours."
+    assert fields["content"].value == "We will provide the photos"
+    assert fields["content"].evidence[0].quote in text

@@ -125,6 +125,9 @@ export type Stage = {
   suggestions: Change[]
   warnings: Output['warnings']
   scopeCreep?: ScopeCreepAlert[]
+  scopeError?: string
+  scopeChecking?: boolean
+  rulesOnly?: boolean
   notice: string
   checked: boolean
   editOnly: boolean

@@ -118,13 +118,31 @@ def reconcile(output, source, latest, previous):
 
     # Preserve exact feature clauses, including exclusions, in the proposed scope.
     clauses = [s.strip() for s in re.split(r"[.!?।\n]+", text) if s.strip()]
+    # Standalone commitments to supply assets belong to content ownership.
+    owner = r"^(?:we|i|(?:the )?client)\s+(?:will|shall)\s+(?:provide|supply|send)\s+(?:(?:all|the|our|my|written|website|and|,|photos?|images?|text|copy|content|logos?)\b[ ,]*)+$"
+    def supplied(line):
+        return find(owner, line) and find(r"\b(?:photos?|images?|text|copy|content|logos?)\b", line)
+    assets = [s for s in clauses if supplied(s)]
+    if assets:
+        if "content" not in rows and "content" not in previous and len(assets) <= 4 and len(". ".join(assets)) <= 400:
+            suggest("content", assets, "The client states who will supply the content.", value=". ".join(assets))
+        clauses = [s for s in clauses if not supplied(s)]
+        scope = rows.get("scope")
+        if scope and scope.value:
+            clean = " ".join(s for s in re.split(r"(?<=[.!?])\s+|\n+", scope.value)
+                              if not supplied(s.rstrip(".!?")))
+            if not clean:
+                del rows["scope"]
+            elif len(clean) <= 400:
+                scope.value = clean
     details = [s for s in clauses if find(FEATURE, s) and
                (find(r"appointment|ফর্ম", s) or len(re.findall(FEATURE, text, re.I)) >= 2)]
     if details and previous.get("scope") is None:
         existing = rows.get("scope")
         parts = list(dict.fromkeys([s for s in clauses if find(r"website|ওয়েবসাইট|ওয়েবসাইট", s)] + details))
         if existing and existing.value and existing.value.casefold() not in ". ".join(parts).casefold():
-            parts = list(dict.fromkeys([e.quote for e in existing.evidence] + parts))
+            quotes = [e.quote for e in existing.evidence if not any(a in e.quote for a in assets)]
+            parts = list(dict.fromkeys(quotes + parts))
         value = ". ".join(parts)
         if not find(r" {3,}", value) and len(value) <= 400 and len(parts) <= 4 and (not existing or existing.status == "pending_review"):
             suggest("scope", parts, "Check the requested features against the original message.", value=value)

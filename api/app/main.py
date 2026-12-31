@@ -125,14 +125,12 @@ async def protect(request: Request, call_next):
             bucket, limit, message = reliability.digest(bucket_key), 10, "Too many authentication attempts. Wait a minute."
         elif request.url.path.startswith("/v1/portal/") and request.url.path.endswith("/respond"):
             bucket, limit, message = f"portal:{ip}", 20, "Too many portal submissions. Wait a minute."
-        elif request.url.path in {"/v1/analyze", "/v1/scope-creep", "/v1/impact", "/v1/intake"} and mode() == "live":
-            bucket, limit, code, message = "ai", 20, "busy", "Analysis is busy. Wait a minute or review manually."
         if bucket:
             try:
                 if reliability.distributed():
                     allowed = await asyncio.to_thread(reliability.allow_rate, bucket, limit)
                 else:
-                    entries = recent if bucket == "ai" else rate_buckets[bucket]
+                    entries = rate_buckets[bucket]
                     now = time.monotonic()
                     while entries and entries[0] < now - 60:
                         entries.popleft()
@@ -169,7 +167,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type", "Authorization", "Prefer", "Idempotency-Key"],
-    expose_headers=["Retry-After"],
+    expose_headers=["Retry-After", "X-Job-Complete"],
 )
 
 
@@ -320,13 +318,43 @@ def check(data: Check):
     return readiness(data)
 
 
+def ai_limit(uid):
+    """Charge both quotas together, only after authenticating the caller."""
+    personal = ("ai:" + uid, 8)
+    if reliability.distributed():
+        allowed = reliability.allow_rate("ai", 20, personal)
+    else:
+        now = time.monotonic()
+        limits = ((recent, 20), (rate_buckets[personal[0]], personal[1]))
+        for entries, _ in limits:
+            while entries and entries[0] <= now - 60:
+                entries.popleft()
+        allowed = all(len(entries) < maximum for entries, maximum in limits)
+        if allowed:
+            for entries, _ in limits:
+                entries.append(now)
+    if not allowed:
+        return error(429, "busy", "Analysis is busy. Wait a minute or review manually.", True,
+                     {"Retry-After": "60"})
+
+
+async def check_ai_limit(request):
+    if mode() == "live":
+        if reliability.distributed():
+            return await asyncio.to_thread(ai_limit, request.state.uid)
+        return ai_limit(request.state.uid)
+
+
 @app.post("/v1/intake")
-def import_message(data: intake.Upload, request: Request):
+async def import_message(data: intake.Upload, request: Request):
     denied = security.check_rbac(request, "analyze")
     if denied:
         return error(*denied)
+    limited = await check_ai_limit(request)
+    if limited:
+        return limited
     try:
-        draft = intake.extract(data, mode() == "live").strip()
+        draft = (await asyncio.to_thread(intake.extract, data, mode() == "live")).strip()
         if not draft:
             raise ValueError()
     except Exception:
@@ -342,6 +370,9 @@ async def impact(data: Advice, request: Request):
     denied = security.check_rbac(request, "analyze")
     if denied:
         return error(*denied)
+    limited = await check_ai_limit(request)
+    if limited:
+        return limited
     if prefers_async(request) and mode() == "live":
         return await submit_job(request, "impact", data)
     return await impact_response(data, request.state.uid, mode())
@@ -383,6 +414,9 @@ async def scope_creep(data: ScopeCreepRequest, request: Request, rules_only: boo
         return error(*denied)
     if rules_only or mode() != "live":
         return await detect_scope_creep(data, live=False)
+    limited = await check_ai_limit(request)
+    if limited:
+        return limited
     return await ai_runtime.shared(request.state.uid, "scope", data,
                                    lambda: detect_scope_creep(data, live=True))
 
@@ -533,6 +567,9 @@ async def analyze(data: Analyze, request: Request):
     denied = security.check_rbac(request, "analyze")
     if denied:
         return error(*denied)
+    limited = await check_ai_limit(request)
+    if limited:
+        return limited
     if prefers_async(request) and mode() == "live":
         return await submit_job(request, "analyze", data)
     return await analyze_response(data, request.state.uid, mode())
@@ -597,7 +634,7 @@ async def job_status(job_id: str, request: Request):
     if not job["result"]:
         return JSONResponse({"job_id":job_id,"status":job["status"]},status_code=202,headers={"Retry-After":"1"})
     status, data, headers = json.loads(job["result"])
-    return JSONResponse(data,status_code=status,headers=headers)
+    return JSONResponse(data,status_code=status,headers={**headers, "X-Job-Complete": "1"})
 
 
 async def execute_job(job):

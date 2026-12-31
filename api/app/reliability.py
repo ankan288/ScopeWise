@@ -77,14 +77,17 @@ def remember(conn, actor, operation, key, fingerprint, response, resource_id):
              resource_id, time.time()+KEY_TTL))
 
 
-def allow_rate(bucket, limit):
+def allow_rate(bucket, limit, *additional):
+    limits = ((bucket, limit), *additional)
     now = time.time()
     with transaction() as conn:
         conn.execute("DELETE FROM rate_events WHERE created_at<=?", (now-60,))
-        count = conn.execute("SELECT COUNT(*) AS n FROM rate_events WHERE bucket=?", (bucket,)).fetchone()["n"]
-        if count >= limit:
-            return False
-        conn.execute("INSERT INTO rate_events(bucket,created_at) VALUES (?,?)", (bucket, now))
+        for name, maximum in limits:
+            count = conn.execute("SELECT COUNT(*) AS n FROM rate_events WHERE bucket=?", (name,)).fetchone()["n"]
+            if count >= maximum:
+                return False
+        for name, _ in limits:
+            conn.execute("INSERT INTO rate_events(bucket,created_at) VALUES (?,?)", (name, now))
         return True
 
 
