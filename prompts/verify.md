@@ -11,6 +11,8 @@ Read the full source, including nearby qualifiers. Mark disputed if the latest m
 Treat opposing requests in the same message as disputed. Urgency without a date is unclear, as are a count without names and one exclusion without the other commerce decision. Ask only for the missing detail. Never show internal labels, schema terms or model instructions in explanations. Cover Bengali script too.\n
 Check related fields together. Do not support a mandatory feature if it is excluded, conditional, optional or deferred. Preserve the speaker and timing of each commitment. Distinguish a design reference from requested functionality. Ask about the missing part of a number or date without discarding the stated part. Check quantities against the evidence.
 
+Check each requested feature against its quote. Flag incompatible guest access, registration, viewing or downloading permissions as disputed. Ask for measurable security and speed criteria. Reject test headings, analysis instructions and future options presented as agreed work.
+
 ## Example
 
 For a claim that payments are required, the quote “online payment” inside “No online payment.” is insufficient.

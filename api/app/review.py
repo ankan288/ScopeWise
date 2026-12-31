@@ -444,6 +444,45 @@ def reconcile(output, source, latest, previous):
             suggest("budget", [baseline], "This price belongs to the original agreement.",
                     "Does the original price still apply to the new work?")
 
+    # Keep both sides of independent access rules even when the verifier
+    # returned only a project title. Two pairs fit the four-quote wire limit.
+    active = [s for s in sentences if not find(r"\b(?:later|optional|might|next year|only if|previously)\b", s)]
+
+    def current_phrase(pattern):
+        for sentence in active:
+            hit = find(pattern, sentence)
+            if hit and not find(r"\b(?:cannot|never|not|no|without|disable|exclude)\s*$", sentence[:hit.start()]):
+                return hit[0]
+
+    required = current_phrase(r"\b(?:patients|users|customers|members) must (?:register|sign up|create an account)\b")
+    guest = current_phrase(r"\b(?:guest booking|book\b[^.!?;]{0,60}?without (?:creating an account|registering|an account))\b")
+    private = current_phrase(r"\bonly (?:doctors|physicians|clinicians) (?:can|may) (?:access|view) (?:medical |patient )?reports\b")
+    download = current_phrase(r"\b(?:receptionists|assistants|admins) (?:can|may|must|should be able to) (?:download|access|view) (?:all |the |patient |medical )*reports\b")
+    issues, questions = [], []
+    if required and guest:
+        issues.extend([required, guest])
+        questions.append("Is registration mandatory or can guests book without an account?")
+    if private and download:
+        issues.extend([private, download])
+        questions.append("Which roles may view and download patient reports?")
+    if issues:
+        suggest("scope", issues, "The access rules may conflict.", " ".join(questions), dispute=True)
+
+    online = current_phrase(r"\b(?:pay online|accept online payments|enable online payments)\b")
+    cash = current_phrase(r"\b(?:only accept cash on delivery|cash on delivery only|cash-only)\b")
+    if online and cash:
+        suggest("commerce", [online, cash], "Online payments conflict with cash-only orders.",
+                "Should customers pay online or only cash on delivery?", dispute=True)
+
+    quality = next((s for s in active if find(r"\b(?:secure|extremely fast|very fast)\b", s)), None)
+    if quality and "acceptance" not in rows and "acceptance" not in previous:
+        asks = []
+        if find(r"\bsecure\b", quality):
+            asks.append("Which security and access controls are required?")
+        if find(r"\bfast\b", quality):
+            asks.append("What load time should we target, and under what conditions?")
+        suggest("acceptance", [quality], "The client has not specified a measurable target.", " ".join(asks))
+
     caps = conflicting_caps(text)
     if caps:
         suggest("budget", caps, "The client gave different spending limits.",

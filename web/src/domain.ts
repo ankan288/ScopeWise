@@ -1,3 +1,4 @@
+import { original, expansion, constraint } from './clarifications'
 import catalog from './catalog.json'
 export const labels = {
   scope: 'Website scope',
@@ -72,8 +73,37 @@ export type SourceNote = {
   kind: 'Explicit' | 'Excluded' | 'Optional' | 'Conditional' | 'Future scope' | 'Unclear' | 'Disputed'
 }
 
-export function noteText(notes: SourceNote[]) {
-  return notes.map(n => n.kind + ' · ' + n.label + ' (' + n.source + ') — “' + n.quote + '”').join('\n')
+// Only show evidence attached to reviewed decisions and explicitly included
+// notes. Never rescan raw messages into a saved or client-facing brief.
+export function reviewSections(s: Snapshot) {
+  const groups = new Map<string,Set<string>>()
+  function add(section:string, quote:Quote) {
+    if (!groups.has(section)) groups.set(section,new Set())
+    groups.get(section)!.add(quote.source+' · “'+quote.quote+'”')
+  }
+  for (const row of s.decisions) {
+    if (row.status !== 'disputed' && row.status !== 'unclear') continue
+    for (const e of row.evidence) {
+      if (row.status==='disputed') add('Conflicting requirements',e)
+      else if (original.test(e.quote)) add('Original agreement',e)
+      else if (expansion.test(e.quote)) add('Requested additions · pending approval',e)
+      else if (row.field==='budget' || row.field==='deadline') add('Budget and timeline constraints',e)
+      const limit = e.quote.match(constraint)
+      if (limit) add('Budget and timeline constraints',{...e,quote:limit[0]})
+    }
+  }
+  const sections = [...groups].map(([name,quotes])=>[name,[...quotes].join('\n')])
+  if (s.notes?.length) {
+    const notes = new Map<string,string[]>()
+    for (const n of s.notes) {
+      const label = n.kind === 'Explicit' && expansion.test(n.quote) ? 'Requested additions' : n.kind
+      if (!notes.has(label)) notes.set(label,[])
+      notes.get(label)!.push(n.label + ' (' + n.source + ') — “' + n.quote + '”')
+    }
+    sections.push(['Reviewed source notes · separate from agreed scope',
+      [...notes].map(([label,items])=>label+' · '+items.join('\n')).join('\n')])
+  }
+  return sections
 }
 
 export type Snapshot = {
@@ -289,7 +319,7 @@ export function formatBrief(s: Snapshot, title: string, unverified = false) {
   add('Delivery and budget', deliveryText)
   add('Inputs and design', values('content', 'style'))
   add('Acceptance', values('acceptance'))
-  if (s.notes?.length) add('Reviewed source notes · separate from agreed scope', noteText(s.notes))
+  for (const [title,body] of reviewSections(s)) add(title,body)
   const open = openQuestions(s.decisions)
   if (open.length)
     add('Open questions', open.map((r) => '• ' + r.question).join('\n'))
