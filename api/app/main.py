@@ -2,13 +2,16 @@ import psycopg
 from . import intake
 import asyncio
 import json
+import uuid
+from contextlib import asynccontextmanager
+from . import job_queue, reliability
 import math
 from . import ai_runtime
 import os
 import time
 import sqlite3
 from collections import defaultdict, deque
-from . import reliability as ops
+from . import telemetry as ops
 from fastapi import FastAPI, Request, BackgroundTasks
 from . import mail, files
 from fastapi.exceptions import RequestValidationError
@@ -39,7 +42,23 @@ from .provider import ANALYSIS_SECONDS, ProviderError, fixture, analyze_live, de
 from . import security, storage
 
 
-app = FastAPI(title="ScopeWise", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(app):
+    if not reliability.distributed() and os.getenv("REQUIRE_POSTGRES") != "true":
+        def initialize_local():
+            storage._connect().close()
+        await asyncio.to_thread(initialize_local)
+    worker = asyncio.create_task(job_queue.worker_loop(execute_job)) if os.getenv("AI_JOB_WORKER", "embedded") != "external" else None
+    try:
+        yield
+    finally:
+        if worker:
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
+
+
+app = FastAPI(title="ScopeWise", version="0.1.0", lifespan=lifespan)
 app.include_router(files.router)
 
 
@@ -65,7 +84,7 @@ def error(status, code, message, retry=False, headers=None):
     return JSONResponse(
         {"code": code, "message": message, "retryable": retry},
         status_code=status,
-        headers=headers,
+        headers={"Cache-Control":"no-store", **(headers or {})},
     )
 
 
@@ -89,11 +108,13 @@ async def protect(request: Request, call_next):
             chunks.append(chunk)
         # Reconstruct the bounded body for FastAPI after the streaming limit.
         request._body = b"".join(chunks)
+        ip = request.client.host if request.client else "unknown"
+        bucket, limit, code, message = None, 0, "rate_limited", ""
         if request.url.path.startswith("/v1/auth/"):
             fwd = request.headers.get("cf-connecting-ip") or request.headers.get(
                 "x-forwarded-for", ""
             ).split(",")[0].strip()
-            ip = fwd or (request.client.host if request.client else "unknown")
+            ip = fwd or ip
             acct = ""
             try:
                 parsed = json.loads(request._body)
@@ -102,47 +123,25 @@ async def protect(request: Request, call_next):
             except Exception:
                 pass
             bucket_key = f"auth:{ip}:{acct}" if acct else f"auth:{ip}"
-            bucket = rate_buckets[bucket_key]
-            now = time.monotonic()
-            while bucket and bucket[0] < now - 60:
-                bucket.popleft()
-            if len(bucket) >= 10:
-                return error(
-                    429,
-                    "rate_limited",
-                    "Too many authentication attempts. Wait a minute.",
-                    True,
-                    {"Retry-After": "60"},
-                )
-            bucket.append(now)
-        if request.url.path.startswith("/v1/portal/") and request.url.path.endswith("/respond"):
-            ip = request.client.host if request.client else "unknown"
-            bucket = rate_buckets[f"portal:{ip}"]
-            now = time.monotonic()
-            while bucket and bucket[0] < now - 60:
-                bucket.popleft()
-            if len(bucket) >= 20:
-                return error(
-                    429,
-                    "rate_limited",
-                    "Too many portal submissions. Wait a minute.",
-                    True,
-                    {"Retry-After": "60"},
-                )
-            bucket.append(now)
-        if request.url.path in {"/v1/analyze", "/v1/scope-creep", "/v1/impact", "/v1/intake"} and mode() == "live":
-            now = time.monotonic()
-            while recent and recent[0] < now - 60:
-                recent.popleft()
-            if len(recent) >= 20:
-                return error(
-                    429,
-                    "busy",
-                    "Analysis is busy. Wait a minute or review manually.",
-                    True,
-                    {"Retry-After": "60"},
-                )
-            recent.append(now)
+            bucket, limit, message = reliability.digest(bucket_key), 10, "Too many authentication attempts. Wait a minute."
+        elif request.url.path.startswith("/v1/portal/") and request.url.path.endswith("/respond"):
+            bucket, limit, message = f"portal:{ip}", 20, "Too many portal submissions. Wait a minute."
+        if bucket:
+            try:
+                if reliability.distributed():
+                    allowed = await asyncio.to_thread(reliability.allow_rate, bucket, limit)
+                else:
+                    entries = rate_buckets[bucket]
+                    now = time.monotonic()
+                    while entries and entries[0] < now - 60:
+                        entries.popleft()
+                    allowed = len(entries) < limit
+                    if allowed:
+                        entries.append(now)
+                if not allowed:
+                    return error(429, code, message, True, {"Retry-After":"60"})
+            except (sqlite3.Error, psycopg.Error, OSError):
+                return error(503, "storage_unavailable", "Service storage unavailable. Try again.", True)
     response = await call_next(request)
     response.headers.update(
         {
@@ -169,8 +168,8 @@ app.add_middleware(
     allow_origins=[os.getenv("ALLOWED_ORIGIN", "http://localhost:5173")],
     allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["Content-Type", "Authorization"],
-    expose_headers=["Retry-After", "X-Request-ID"],
+    allow_headers=["Content-Type", "Authorization", "Prefer", "Idempotency-Key"],
+    expose_headers=["Retry-After", "X-Job-Complete", "X-Request-ID"],
 )
 
 
@@ -284,6 +283,8 @@ async def live():
 
 @app.get("/ready")
 def ready():
+    if reliability.distributed() and not os.getenv("SESSION_SECRET"):
+        return error(503, "configuration", "A shared SESSION_SECRET is required.")
     try:
         with storage._connect() as conn:
             conn.execute("SELECT id FROM projects LIMIT 1")
@@ -328,13 +329,43 @@ def check(data: Check):
     return readiness(data)
 
 
+def ai_limit(uid):
+    """Charge both quotas together, only after authenticating the caller."""
+    personal = ("ai:" + uid, 8)
+    if reliability.distributed():
+        allowed = reliability.allow_rate("ai", 20, personal)
+    else:
+        now = time.monotonic()
+        limits = ((recent, 20), (rate_buckets[personal[0]], personal[1]))
+        for entries, _ in limits:
+            while entries and entries[0] <= now - 60:
+                entries.popleft()
+        allowed = all(len(entries) < maximum for entries, maximum in limits)
+        if allowed:
+            for entries, _ in limits:
+                entries.append(now)
+    if not allowed:
+        return error(429, "busy", "Analysis is busy. Wait a minute or review manually.", True,
+                     {"Retry-After": "60"})
+
+
+async def check_ai_limit(request):
+    if mode() == "live":
+        if reliability.distributed():
+            return await asyncio.to_thread(ai_limit, request.state.uid)
+        return ai_limit(request.state.uid)
+
+
 @app.post("/v1/intake")
-def import_message(data: intake.Upload, request: Request):
+async def import_message(data: intake.Upload, request: Request):
     denied = security.check_rbac(request, "analyze")
     if denied:
         return error(*denied)
+    limited = await check_ai_limit(request)
+    if limited:
+        return limited
     try:
-        draft = intake.extract(data, mode() == "live").strip()
+        draft = (await asyncio.to_thread(intake.extract, data, mode() == "live")).strip()
         if not draft:
             raise ValueError()
     except Exception:
@@ -347,10 +378,19 @@ IMPACT_PROVIDER_SECONDS = 9
 
 @app.post("/v1/impact")
 async def impact(data: Advice, request: Request):
-    from .provider import attempt, backup_name, gemini, grok
     denied = security.check_rbac(request, "analyze")
     if denied:
         return error(*denied)
+    limited = await check_ai_limit(request)
+    if limited:
+        return limited
+    if prefers_async(request) and mode() == "live":
+        return await submit_job(request, "impact", data)
+    return await impact_response(data, request.state.uid, mode())
+
+
+async def impact_response(data, uid, app_mode):
+    from .provider import attempt, backup_name, gemini, grok
 
     async def generate_reply():
         payload = dict(data.model_dump(), extra=data.rate * data.hours,
@@ -363,11 +403,11 @@ async def impact(data: Advice, request: Request):
                 continue
         raise ProviderError()
 
-    if mode() == "live":
+    if app_mode == "live":
         try:
-            return await ai_runtime.shared(request.state.uid, "impact", data, generate_reply)
+            return await ai_runtime.shared(uid, "impact", data, generate_reply)
         except ProviderError:
-            if wait := ai_runtime.remaining(backup_name()) or ai_runtime.remaining("gemini"):
+            if wait := (await ai_runtime.coordinated(ai_runtime.remaining, backup_name()) or await ai_runtime.coordinated(ai_runtime.remaining, "gemini")):
                 return provider_busy(wait)
     return error(503, "unavailable", "AI unavailable. Use the editable estimate and reply.")
 
@@ -385,6 +425,9 @@ async def scope_creep(data: ScopeCreepRequest, request: Request, rules_only: boo
         return error(*denied)
     if rules_only or mode() != "live":
         return await detect_scope_creep(data, live=False)
+    limited = await check_ai_limit(request)
+    if limited:
+        return limited
     return await ai_runtime.shared(request.state.uid, "scope", data,
                                    lambda: detect_scope_creep(data, live=True))
 
@@ -402,6 +445,9 @@ def projects_save(data: ProjectSave, request: Request):
     denied = security.check_rbac(request, "write")
     if denied:
         return error(*denied)
+    key = request.headers.get("Idempotency-Key")
+    if not reliability.valid_key(key):
+        return error(400, "invalid_key", "Invalid request key.")
     latest = data.history[-1]
     score_info = readiness_score(latest.decisions)
     return storage.save_project(
@@ -414,6 +460,7 @@ def projects_save(data: ProjectSave, request: Request):
         score=score_info["score"],
         ready=latest.ready,
         version=latest.version,
+        idem_key=key, fingerprint=reliability.digest(data.model_dump(mode="json")),
     )
 
 
@@ -501,18 +548,24 @@ def portal_get(token: str):
 
 
 @app.post("/v1/portal/{token}/respond")
-def portal_respond(token: str, data: PortalRespond, tasks: BackgroundTasks):
+def portal_respond(token: str, data: PortalRespond, tasks: BackgroundTasks, request: Request):
+    key = request.headers.get("Idempotency-Key")
+    if not reliability.valid_key(key):
+        return error(400, "invalid_key", "Invalid request key.")
     notes = [data.comment.strip()]
-    for key, item in data.items.items():
+    for field, item in data.items.items():
         if item.verdict == "Revise" and data.action == "approve":
             return error(422, "review", "Request changes to submit a revision.")
-        notes.append(f"{key} · {item.verdict} — {item.note.strip()}")
+        notes.append(f"{field} · {item.verdict} — {item.note.strip()}")
     comment = "\n".join(notes).strip()
     if len(comment) > 2000:
         return error(422, "review", "Keep all notes together under 2,000 characters.")
-    portal = storage.respond_portal(token, data.action, data.client_name, comment)
+    portal = storage.respond_portal(token, data.action, data.client_name, comment, key,
+                                    reliability.digest(data.model_dump(mode="json")))
     if not portal:
         return error(404, "not_found", "Approval link not found.")
+    if portal.pop("_idempotent_replay", False):
+        return portal
     recipient = storage.project_email(portal["project_id"])
     if recipient:
         tasks.add_task(mail.deliver, recipient, "ScopeWise review update",
@@ -525,15 +578,24 @@ async def analyze(data: Analyze, request: Request):
     denied = security.check_rbac(request, "analyze")
     if denied:
         return error(*denied)
+    limited = await check_ai_limit(request)
+    if limited:
+        return limited
+    if prefers_async(request) and mode() == "live":
+        return await submit_job(request, "analyze", data)
+    return await analyze_response(data, request.state.uid, mode())
+
+
+async def analyze_response(data, uid, app_mode):
     try:
-        if mode() == "manual":
+        if app_mode == "manual":
             raise ProviderError(
                 "Manual mode is active. Review the source and enter decisions."
             )
-        if mode() == "fixture":
+        if app_mode == "fixture":
             return fixture(data)
         return await asyncio.wait_for(
-            ai_runtime.shared(request.state.uid, "analyze", data, lambda: analyze_live(data)),
+            ai_runtime.shared(uid, "analyze", data, lambda: analyze_live(data)),
             timeout=ANALYSIS_SECONDS,
         )
     except ProviderError as exc:
@@ -554,6 +616,49 @@ async def analyze(data: Analyze, request: Request):
             "analysis_unavailable",
             "Analysis could not be verified. Review the source manually.",
         )
+
+
+def prefers_async(request):
+    return "respond-async" in request.headers.get("Prefer", "").lower()
+
+
+async def submit_job(request, operation, data):
+    key = request.headers.get("Idempotency-Key")
+    if not reliability.valid_key(key):
+        return error(400, "invalid_key", "Invalid request key.")
+    try:
+        job_id = await asyncio.to_thread(job_queue.enqueue, request.state.uid, operation,
+                                         key or uuid.uuid4().hex, data.model_dump(mode="json"), mode())
+    except job_queue.Busy:
+        return error(429,"busy","Analysis queue is busy. Please retry shortly.",True,{"Retry-After":"10"})
+    return JSONResponse({"job_id":job_id,"status":"queued"}, status_code=202, headers={"Retry-After":"1"})
+
+
+@app.get("/v1/jobs/{job_id}")
+async def job_status(job_id: str, request: Request):
+    denied = security.check_rbac(request, "analyze")
+    if denied:
+        return error(*denied)
+    job = await asyncio.to_thread(job_queue.read, request.state.uid, job_id)
+    if not job:
+        return error(404,"not_found","Analysis expired or not found. Please retry.")
+    if not job["result"]:
+        return JSONResponse({"job_id":job_id,"status":job["status"]},status_code=202,headers={"Retry-After":"1"})
+    status, data, headers = json.loads(job["result"])
+    return JSONResponse(data,status_code=status,headers={**headers, "X-Job-Complete": "1"})
+
+
+async def execute_job(job):
+    if job["operation"] == "analyze":
+        result = await analyze_response(Analyze.model_validate_json(job["payload"]),job["owner_id"],job["mode"])
+    elif job["operation"] == "impact":
+        result = await impact_response(Advice.model_validate_json(job["payload"]),job["owner_id"],job["mode"])
+    else:
+        raise ValueError("Unknown job operation")
+    if isinstance(result, JSONResponse):
+        headers = {"Retry-After":result.headers["Retry-After"]} if "Retry-After" in result.headers else {}
+        return result.status_code,json.loads(result.body),headers
+    return 200,result.model_dump(mode="json"),{}
 
 
 if (ROOT / "web/dist/index.html").is_file():

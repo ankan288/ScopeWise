@@ -29,6 +29,9 @@ def export(url, recipient, store, bucket):
         raw, sealed = Path(tmp, "db.dump"), Path(tmp, "db.dump.age")
         key = pyrage.x25519.Recipient.from_str(recipient.strip())
         subprocess.run(["pg_dump", "-Fc", "--lock-wait-timeout=15s", "--no-owner", "--no-acl",
+                        "--exclude-table-data=public.ai_jobs",
+                        "--exclude-table-data=public.rate_events",
+                        "--exclude-table-data=public.provider_circuits",
                         "--exclude-table-data=public.sessions",
                         "--exclude-table-data=public.password_resets", "-f", raw],
                        env=pg, check=True, timeout=900)

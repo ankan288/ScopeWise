@@ -36,3 +36,50 @@ test('Show missing, unclear and disputed distinctly and preserve the targeted qu
   assert.equal(reviewQuestion(row, partial), partial.question)
   assert.equal(reviewLabel(row, {...partial, status: 'disputed'}), 'disputed')
 })
+
+import { prioritize, scopeParts, selectedScope, suggestionCount } from '../src/review'
+const gym = 'Build a website for my gym. Members should be able to see our opening hours and available fitness classes.'
+
+test('Gym questions ask about bookings, membership and schedule ownership without assuming trials', () => {
+  const rows = intakeRows(gym)
+  const list = questionList(rows)
+  assert.match(list, /book classes/)
+  assert.match(list, /register for memberships/)
+  assert.match(list, /Who will update opening hours and class schedules/)
+  assert.doesNotMatch(list, /trial/)
+  assert.equal(rows.find(r => r.field === 'commerce')?.priority, 'medium')
+  assert.equal(prioritize(rows, gym + ' Let members pay online.').find(r => r.field === 'commerce')?.priority, 'high')
+  assert.equal(intakeRows('A store showing opening hours').find(r => r.field === 'commerce')?.priority, 'high')
+})
+
+test('Scope checklist preserves the full exact source for each selected requirement', () => {
+  const proposal: Change = {field: 'scope', status: 'pending_review', value: gym,
+    evidence: gym.split(/(?<=\.) /).map(quote => ({source:'m0',quote})), reason: 'Requested.'}
+  const parts = scopeParts(proposal)
+  assert.equal(parts.length, 3)
+  const selected = selectedScope(parts, [2])
+  assert.match(selected.value!, /opening hours/)
+  assert.doesNotMatch(selected.value!, /fitness classes/)
+  assert.deepEqual(selected.evidence, proposal.evidence)
+  assert.equal(selectedScope(parts, [0,1,2]).value, null)
+  assert.deepEqual(scopeParts({...proposal,status:'disputed',value:null}), [])
+  assert.deepEqual(scopeParts({...proposal,evidence:[{source:'m0',quote:'Build a website. Do not show prices and hours.'}]}), [])
+})
+
+test('Correct grammar for zero, one and multiple suggestions', () => {
+  assert.deepEqual([0,1,2].map(suggestionCount), ['0 suggestions left','1 suggestion left','2 suggestions left'])
+})
+
+test('Book clubs do not imply transactions, bookings still do', () => {
+  const club = 'Informational website for a book club.'
+  const priority = (s: string) => intakeRows(s).find(r => r.field === 'commerce')?.priority
+  assert.equal(priority(club), 'medium')
+  assert.equal(priority(club + ' Book a visit.'), 'high')
+})
+
+test('Content ownership does not become a website feature in a combined quote', () => {
+  const parts = scopeParts({field:'scope', status:'pending_review', value:gym, reason:'Requested.',
+    evidence:[{source:'m0',quote:gym + ' We will provide the photos.'}]})
+  assert.equal(parts.length, 3)
+  assert.doesNotMatch(selectedScope(parts, []).value!, /photos/)
+})

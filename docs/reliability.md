@@ -46,7 +46,7 @@ Provider events omit client content. Treat the collector and logs as private.
     curl -fsS -H "Authorization: Bearer $METRICS_TOKEN" "$RENDER_ORIGIN/v1/ops/metrics"
 
 The response contains per-route, aggregate api and ai latency and 5xx counts.
-The ai group covers analyze, impact and scope-creep including manual and fixture
+The ai_jobs group measures queue wait plus execution. The ai group covers analyze, impact and scope-creep including manual and fixture
 calls. The nearest-rank p95 uses up to 2,048 observations per group over five
 minutes, including response delivery and background work. Recent errors hold the
 last 50 server failures. Each worker resets on restart. For longer history or
@@ -64,7 +64,7 @@ Investigate sustained p95 increases alongside 5xx counts and provider cooldowns.
    sslmode=require or stronger and read access), BACKUP_AGE_RECIPIENT,
    BACKUP_R2_ACCOUNT_ID, BACKUP_R2_ACCESS_KEY_ID, BACKUP_R2_SECRET_ACCESS_KEY
    and BACKUP_R2_BUCKET. Use a dedicated database. The dump includes private
-   project data and account hashes but skips sessions and password reset rows.
+   project data and account hashes but skips sessions and password reset rows, queued jobs, rate events and provider circuit state.
 4. Set repository variable ENABLE_DB_BACKUPS=true. Run **Encrypted ScopeWise
    database backup** manually on main, then check Actions daily at 20:17 UTC.
    The job checks the archive table list before encryption and remote size after upload.

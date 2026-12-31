@@ -155,6 +155,7 @@ def _sqlite() -> sqlite3.Connection:
     size INTEGER NOT NULL,
     removed INTEGER NOT NULL DEFAULT 0
 )""")
+    conn.executescript(Path(__file__).with_name("reliability_schema.sql").read_text())
     conn.commit()
     return conn
 
@@ -254,10 +255,15 @@ def save_project(
     version: int,
     client_name: str = "",
     client_email: str = "",
+    idem_key=None, fingerprint=None,
 ) -> dict:
+    from . import reliability
     with _connect() as conn:
         # Serialize with portal submissions, including a response from another browser.
         conn.execute("BEGIN IMMEDIATE")
+        cached = reliability.replay(conn, owner, "project_save", idem_key, fingerprint)
+        if cached is not None:
+            return cached
         old = conn.execute(
             "SELECT data_json, owner_id FROM projects WHERE id=?", (project_id,)
         ).fetchone()
@@ -325,19 +331,21 @@ def save_project(
                 updated_at,
             ),
         )
+        result = {
+            "id": project_id,
+            "history": history,
+            "title": title,
+            "client_name": client_name.strip(),
+            "client_email": client_email.strip(),
+            "score": score,
+            "ready": ready,
+            "version": version,
+            "approved_version": approved_version,
+            "updated_at": updated_at,
+        }
+        reliability.remember(conn, owner, "project_save", idem_key, fingerprint, result, project_id)
         conn.commit()
-    return {
-        "id": project_id,
-        "history": history,
-        "title": title,
-        "client_name": client_name.strip(),
-        "client_email": client_email.strip(),
-        "score": score,
-        "ready": ready,
-        "version": version,
-        "approved_version": approved_version,
-        "updated_at": updated_at,
-    }
+        return result
 
 
 def delete_project(project_id: str, owner: str) -> bool:
@@ -346,6 +354,7 @@ def delete_project(project_id: str, owner: str) -> bool:
         if not conn.execute("SELECT 1 FROM projects WHERE id=? AND owner_id=?", (project_id, owner)).fetchone():
             return False
         conn.execute("UPDATE attachments SET removed=1 WHERE project_id=? AND owner_id=?", (project_id,owner))
+        conn.execute("DELETE FROM idempotency_records WHERE resource_id=?", (project_id,))
         conn.execute("DELETE FROM portals WHERE project_id = ?", (project_id,))
         cur = conn.execute("DELETE FROM projects WHERE id = ? AND owner_id = ?", (project_id, owner))
         conn.commit()
@@ -409,13 +418,17 @@ def revoke(token, owner):
 
 def get_portal(token: str) -> dict | None:
     with _connect() as conn:
-        # Public review reads are limited to the grant and its version.
-        row = conn.execute(
-            """SELECT t.*, p.title, p.version AS latest, p.data_json
-               FROM portals t JOIN projects p ON p.id = t.project_id
-               WHERE t.token=? AND t.status!='revoked' AND t.expires_at>?""",
-            (token, _now()),
-        ).fetchone()
+        return _get_portal(conn, token)
+
+
+def _get_portal(conn, token):
+    # Public review reads are limited to the grant and its version.
+    row = conn.execute(
+        """SELECT t.*, p.title, p.version AS latest, p.data_json
+           FROM portals t JOIN projects p ON p.id = t.project_id
+           WHERE t.token=? AND t.status!='revoked' AND t.expires_at>?""",
+        (token, _now()),
+    ).fetchone()
     if not row:
         return None
     snapshot = next(
@@ -446,8 +459,9 @@ def get_portal(token: str) -> dict | None:
 
 
 def respond_portal(
-    token: str, action: str, client_name: str, comment: str
+    token: str, action: str, client_name: str, comment: str, idem_key=None, fingerprint=None
 ) -> dict | None:
+    from . import reliability
     with _connect() as conn:
         conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM portals WHERE token=?", (token,)).fetchone()
@@ -458,6 +472,12 @@ def respond_portal(
         ).fetchone()
         if project is None:
             return None
+        if row["status"] == "revoked" or row["expires_at"] <= _now():
+            raise Conflict("This link is no longer pending. Reload to see the current status.")
+        actor = hashlib.sha256(token.encode()).hexdigest()
+        cached = reliability.replay(conn, actor, "portal_response", idem_key, fingerprint)
+        if cached is not None:
+            return dict(cached, _idempotent_replay=True)
         data = json.loads(project["data_json"])
         snap = data["history"][-1]
         current = Snapshot.model_validate(snap)
@@ -499,7 +519,9 @@ def respond_portal(
                 project["id"],
             ),
         )
-    return get_portal(token)
+        result = _get_portal(conn, token)
+        reliability.remember(conn, actor, "portal_response", idem_key, fingerprint, result, project["id"])
+        return result
 
 
 def _hash_password(password: str) -> str:

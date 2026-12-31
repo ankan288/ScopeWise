@@ -1,4 +1,4 @@
-import { intakeRows, reviewLabel, reviewQuestion } from './review'
+import { intakeRows, reviewLabel, reviewQuestion, prioritize, suggestionCount, scopeParts, selectedScope } from './review'
 import Attachments from './Attachments'
 import Intake from './Intake'
 import Impact from './Impact'
@@ -80,7 +80,7 @@ import {
   type PendingApproval,
   type PortalData,
 } from './domain'
-import { ApiError, request } from './api'
+import { ApiError, request, jobTimeout } from './api'
 
 type View = 'questions' | 'brief' | 'history'
 type Mode = 'fixture' | 'manual' | 'live' | 'offline' | 'loading'
@@ -175,6 +175,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const [portalBusy, setPortalBusy] = useState(false)
   const [portalErr, setPortalErr] = useState('')
   const [pdfBusy, setPdfBusy] = useState(false)
+  const scopeAttempt = useRef(0)
   const controller = useRef<AbortController | null>(null)
   const current = history.at(-1)
   const version = (current?.version || 0) + 1
@@ -192,6 +193,10 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const focus = rows.find((r) => r.field === active)
   const pending = stage?.suggestions.find((c) => c.field === active)
   const quotes = merged(focus?.evidence || [], pending?.evidence || [])
+  const editing = stage?.suggestions.find(c => c.field === editor)
+  const editingParts = editing && mode === 'live' && !rows.find(r => r.field === editor)?.value
+    ? scopeParts(editing) : []
+  const editingSelection = editingParts.length ? selectedScope(editingParts, stage?.omittedScope ?? []) : null
   const questions = openQuestions(rows)
   const localDraft: Snapshot = {
     messages: stage?.messages || [],
@@ -480,12 +485,13 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     controller.current = ctrl
     setBusy(true)
     setError('')
-    const timer = setTimeout(() => ctrl.abort(), 45000)
+    const queued = path === '/v1/analyze'
+    const timer = setTimeout(() => ctrl.abort(), queued ? jobTimeout : 120000)
     const request_id = crypto.randomUUID?.() || Date.now().toString()
     try {
-      const data = await request(path, ctrl.signal, { ...payload, request_id })
+      const data = await request(path, ctrl.signal, queued ? payload : { ...payload, request_id }, 'POST', authUser?.id)
       if (controller.current !== ctrl) return
-      if (data.request_id !== request_id) throw new Error()
+      if (!queued && data.request_id !== request_id) throw new Error()
       await apply(data, ctrl.signal)
     } catch (e) {
       if (controller.current !== ctrl) return
@@ -506,6 +512,26 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
       }
     }
   }
+  async function checkScope(next: Stage['messages'], rulesOnly: boolean) {
+    if (next.length < 2 || !current?.decisions) return
+    const attempt = ++scopeAttempt.current
+    const update = (patch: Partial<Stage>) => setStage(prev =>
+      prev?.messages === next && attempt === scopeAttempt.current ? { ...prev, ...patch } : prev)
+    update({ scopeChecking: true, rulesOnly })
+    try {
+      const request_id = crypto.randomUUID?.() || Date.now().toString()
+      const sc = await request('/v1/scope-creep' + (rulesOnly ? '?rules_only=true' : ''),
+        AbortSignal.timeout(20000), { request_id, messages: next, current: current.decisions })
+      if (sc?.request_id !== request_id || !Array.isArray(sc.alerts)) throw new Error()
+      const partial = !rulesOnly && mode === 'live' && sc.mode !== 'live'
+      update({ scopeCreep: sc.alerts, scopeChecking: false,
+        scopeError: partial ? 'Only basic scope checks ran. The AI check was unavailable.' : undefined })
+    } catch (e) {
+      update({ scopeChecking: false, scopeError: e instanceof ApiError && e.code === 429
+        ? 'Scope check is busy. Retry in a minute.' : 'Scope check failed. Review changes before saving.' })
+    }
+  }
+
   function analyze(manual: boolean) {
     if (mode === 'loading')
       return setError('Please wait for the connection check.')
@@ -529,7 +555,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     ) {
       setStage({
         messages: next,
-        rows: current?.decisions || intakeRows(next[0].text),
+        rows: prioritize(current?.decisions || intakeRows(next[0].text), next.map(m => m.text).join(' '), out?.changes),
         suggestions: out?.changes || [],
         warnings: out?.warnings || [],
         scopeCreep: creep,
@@ -540,24 +566,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
       })
       setActive(out?.changes[0]?.field || 'scope')
       setError('')
-      if (next.length > 1 && current?.decisions) {
-        const endpoint = manual || analysisFailed ? '/v1/scope-creep?rules_only=true' : '/v1/scope-creep'
-        request(endpoint, AbortSignal.timeout(16000), {
-          request_id: globalThis.crypto?.randomUUID?.() || Date.now().toString(),
-          messages: next,
-          current: current.decisions,
-        })
-          .then((sc) => {
-            if (sc?.alerts?.length) {
-              setStage((prev) =>
-                prev?.messages === next
-                  ? { ...prev, scopeCreep: sc.alerts }
-                  : prev,
-              )
-            }
-          })
-          .catch(() => {})
-      }
+      void checkScope(next, manual || analysisFailed)
       goTop()
     }
     if (manual)
@@ -606,7 +615,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
         setLiveUnavailable(false)
         setStage({
           messages: msgs,
-          rows: current?.decisions || intakeRows(msgs[0].text),
+          rows: prioritize(current?.decisions || intakeRows(msgs[0].text), msgs.map(m => m.text).join(' '), out.changes),
           suggestions: out.changes || [],
           warnings: out.warnings || [],
           scopeCreep: [],
@@ -615,6 +624,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
           editOnly: false,
           analysisFailed: false,
         })
+        void checkScope(msgs, false)
         setActive(out.changes[0]?.field || 'scope')
         setError('')
       },
@@ -644,7 +654,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   }
   function decide(row: Row) {
     if (!stage || busy) return
-    const updated = resolve(stage, row)
+    const updated = resolve(stage, row.field === 'commerce' && row.status !== 'missing' ? { ...row, priority: 'high' } : row)
     setStage(updated)
     setActive(updated.suggestions[0]?.field || row.field)
     setEditor(null)
@@ -767,7 +777,8 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const ordered = [...rows].sort(
     (a, b) =>
       Number(!!stage?.suggestions.some((c) => c.field === b.field)) -
-      Number(!!stage?.suggestions.some((c) => c.field === a.field)),
+      Number(!!stage?.suggestions.some((c) => c.field === a.field)) ||
+      ['high', 'medium', 'low'].indexOf(a.priority) - ['high', 'medium', 'low'].indexOf(b.priority),
   )
   const shown = (view === 'history' ? history[previous] : current)!
 
@@ -1349,8 +1360,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                       : 'reply changes'}
                 </h1>
                 <p>
-                  {project} · Draft {version} · {stage.suggestions.length}{' '}
-                  suggestions left
+                  {project} · Draft {version} · {suggestionCount(stage.suggestions.length)}
                 </p>
               </div>
               <button className="secondary" onClick={() => setModal('discard')}>
@@ -1377,6 +1387,15 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                         Retry analysis
                       </button>
                     )}
+                  </div>
+                )}
+                {stage.scopeError && (
+                  <div role="alert" className="notice between wrap gap-2">
+                    <span>{stage.scopeError}</span>
+                    <button className="secondary" disabled={busy || stage.scopeChecking}
+                      onClick={() => checkScope(stage.messages, !!stage.rulesOnly)}>
+                      Retry scope check
+                    </button>
                   </div>
                 )}
                 {!!stage.scopeCreep?.length && (
@@ -1528,6 +1547,9 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                 {ordered.map((r) => {
                   const c = stage.suggestions.find((x) => x.field === r.field)
                   const open = r.field === active
+                  const parts = c && mode === 'live' && !r.value ? scopeParts(c) : []
+                  const omitted = stage.omittedScope ?? []
+                  const selection = parts.length ? selectedScope(parts, omitted) : null
                   return (
                     <div
                       className={'decision ' + (open ? 'active' : '')}
@@ -1554,10 +1576,27 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                           </div>
                           {r.value && (
                             <p>
-                              <b>{c ? 'Previous' : 'Confirmed'}</b> · {r.value}
+                              <b>{c ? 'Previous' : 'Confirmed'}</b> · <span style={{whiteSpace:'pre-line'}}>{r.value}</span>
                             </p>
                           )}
-                          {c?.value && (
+                          {selection ? (
+                            <fieldset className="grid gap-2">
+                              <legend className="mb-2 font-semibold">Select requirements to confirm</legend>
+                              {parts.map((part, i) => (
+                                <label key={part.label} className="flex items-start gap-2">
+                                  <input type="checkbox" disabled={busy}
+                                    checked={!omitted.includes(i)}
+                                    onChange={event => setStage({
+                                      ...stage, checked: false,
+                                      omittedScope: event.target.checked
+                                        ? omitted.filter(index => index !== i)
+                                        : [...omitted, i],
+                                    })} />
+                                  {part.label}
+                                </label>
+                              ))}
+                            </fieldset>
+                          ) : c?.value && (
                             <p>
                               <b>Proposed</b> · {c.value}
                             </p>
@@ -1575,13 +1614,13 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                           <div className="actions">
                             {c && (
                               <button
-                                disabled={busy}
+                                disabled={busy || (!!selection && !selection.value)}
                                 className="primary"
-                                onClick={() => accept(r, c)}
+                                onClick={() => accept(r, selection ? { ...c, ...selection } : c)}
                               >
                                 <Check />
                                 {c.status === 'pending_review'
-                                  ? 'Confirm'
+                                  ? selection ? 'Confirm selected' : 'Confirm'
                                   : c.status === 'disputed'
                                     ? 'Mark disputed'
                                     : 'Keep open'}
@@ -1985,6 +2024,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                             <>
                             <Impact
                               key={projectId + ':' + shown.version}
+                              owner={authUser?.id || ''}
                               snapshot={shown}
                               title={project}
                               busy={working || history.length >= 30}
@@ -2076,7 +2116,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
         <Editor
           row={rows.find((r) => r.field === editor)!}
           messages={stage.messages}
-          change={stage.suggestions.find((c) => c.field === editor)}
+          change={editing && editingSelection ? { ...editing, ...editingSelection } : editing}
           close={() => setEditor(null)}
           save={decide}
         />

@@ -32,15 +32,17 @@ const profiles: Profile[] = [
     acceptance: 'How should size, colour and stock choices work on mobile?',
   }],
   [/\bgym\b|fitness|জিম/i, {
-    pages: 'Which classes, trainers and membership plans need pages?',
-    commerce: 'Should members book classes and pay membership fees online?',
-    acceptance: 'What should a member see after requesting a trial?',
+    scope: 'Should members only view class times, or should they also be able to book classes?',
+    pages: 'Which pages should show class schedules, trainers and membership options?',
+    commerce: 'Should members only view classes, or also book classes, register for memberships or pay online?',
+    acceptance: 'How should members find opening hours and filter classes by day or trainer?',
+    content: 'Who will update opening hours and class schedules when they change?',
   }],
 ]
 
 export function intakeRows(text: string): Row[] {
   const questions = profiles.find(([pattern]) => pattern.test(text))?.[1]
-  return blank().map(row => ({ ...row, question: questions?.[row.field] ?? row.question }))
+  return prioritize(blank().map(row => ({ ...row, question: questions?.[row.field] ?? row.question })), text)
 }
 
 export function reviewQuestion(row: Row, change?: Change) {
@@ -51,4 +53,51 @@ export function reviewQuestion(row: Row, change?: Change) {
 export function reviewLabel(row: Row, change?: Change) {
   if (change?.status === 'pending_review') return 'Review'
   return change?.status ?? row.status
+}
+
+
+// Mirrors the exception to the API's commerce priority floor.
+const info = /\b(?:informational|brochure|portfolio|opening hours|business hours|fitness classes|class schedule|visiting hours|contact details|display information)\b|খোলার সময়/i
+const transaction = /\b(?:orders?|ordering|pay|payments?|paid|checkout|cart|deposits?|book(?![\s-]+clubs?\b)|booking|bookings|shop|store|e-?commerce|subscriptions?|purchase|sell|buy|fees?|donations?|reservations?)\b|অর্ডার|পেমেন্ট|বুকিং|কেনা|বিক্রি/i
+
+export function prioritize(rows: Row[], text: string, changes: Change[] = []): Row[] {
+  const secondary = info.test(text) && !transaction.test(text) && !changes.some(c => c.field === 'commerce')
+  return rows.map(row => row.field !== 'commerce' ? row : {
+    ...row, priority: secondary && row.status === 'missing' ? 'medium' : 'high',
+  })
+}
+
+export function suggestionCount(count: number) {
+  return count + (count === 1 ? ' suggestion left' : ' suggestions left')
+}
+
+export type ScopePart = { label: string; evidence: Change['evidence'][number] }
+
+// Keep the shared verb and the complete original quote for coordinated objects.
+// Avoid breaking apart exclusions, conditions, alternatives or uncertain claims.
+export function scopeParts(change: Change): ScopePart[] {
+  if (change.field !== 'scope' || change.status !== 'pending_review' || !change.value) return []
+  const parts: ScopePart[] = []
+  for (const evidence of change.evidence) {
+    if (/\b(?:no|never|not|without|except|unless|if|or|maybe|might|instead|only|ignore)\b|n['’]t\b|\?/i.test(evidence.quote)) return []
+    for (const clause of evidence.quote.split(/(?<=[.!।])\s+|\n+/).map(s => s.trim()).filter(Boolean)) {
+      if (/^(?:we|i|(?:the )?client)\s+(?:will|can|shall)\s+(?:provide|supply|send)\b.*\b(?:photos?|images?|text|copy|content|logos?)\b/i.test(clause)) continue
+      const match = clause.match(/^(.+?\b(?:see|view|display|show|list)\s+)(.+?)(?:\s+and\s+)(.+?)[.!]?$/i)
+      if (match && !/\b(?:can|must|should|book|pay|register|sign|download|buy|submit|view|see|show|display)\b/i.test(match[3])) {
+        for (const object of match.slice(2)) parts.push({label: match[1] + object, evidence})
+      } else parts.push({label: clause, evidence})
+    }
+  }
+  const unique = [...new Map(parts.map(p => [p.label, p])).values()]
+  if (unique.length < 2 || unique.length > 8 || unique.map(p => p.label).join('\n').length > 400) return []
+  // Never promote an unrelated sentence from a broad evidence span.
+  if (unique.some(p => !/\b(?:website|site|view|see|display|show|list|include|add|build|create|provide|allow|offer|enable|support)\b/i.test(p.label)
+    || /\b(?:budget|deadline|cost|deliver|currency|price)\b|[₹$]/i.test(p.label))) return []
+  return unique
+}
+
+export function selectedScope(parts: ScopePart[], omitted: number[]): Pick<Change, 'value' | 'evidence'> {
+  const chosen = parts.filter((_, index) => !omitted.includes(index))
+  const evidence = [...new Map(chosen.map(p => [JSON.stringify(p.evidence), p.evidence])).values()]
+  return {value: chosen.map(p => p.label).join('\n') || null, evidence}
 }

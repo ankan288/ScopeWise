@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import Field
 
 from . import security, storage
-from .reliability import enabled
+from .telemetry import enabled
 from .contracts import Model
 
 router = APIRouter(prefix="/v1/projects/{project_id}/files")

@@ -12,6 +12,7 @@ def test_postgres_lifecycle(monkeypatch):
     import uuid
     monkeypatch.setenv("DATABASE_URL", os.environ["TEST_DATABASE_URL"])
     monkeypatch.setenv("APP_MODE", "fixture")
+    monkeypatch.setenv("SESSION_SECRET", "disposable-test-secret")
     main.rate_buckets.clear()
     client, second = TestClient(main.app), TestClient(main.app)
     name = uuid.uuid4().hex

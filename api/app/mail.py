@@ -1,5 +1,5 @@
 """Transactional email delivered only to account addresses."""
-from .reliability import enabled, event
+from .telemetry import enabled, event
 import os
 import smtplib
 import ssl

@@ -430,13 +430,14 @@ export function Editor({
         <label>
           Priority
           <select
-            value={priority}
+            value={row.field === 'commerce' && state !== 'missing' ? 'high' : priority}
             onChange={(e) => setPriority(e.target.value as Priority)}
           >
             {priorities
               .slice(
                 0,
-                priorities.indexOf(rule.minimum_priority as Priority) + 1,
+                priorities.indexOf(row.field === 'commerce' && row.priority === 'medium' && state === 'missing'
+                  ? 'medium' : rule.minimum_priority as Priority) + 1,
               )
               .map((p) => (
                 <option key={p} value={p}>
@@ -563,7 +564,7 @@ export function Editor({
           onClick={() =>
             save({
               ...row,
-              priority,
+              priority: row.field === 'commerce' && state !== 'missing' ? 'high' : priority,
               question: question.trim(),
               status: state,
               evidence: refs,

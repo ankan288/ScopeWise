@@ -3,6 +3,7 @@
 import os
 import hmac
 import secrets
+import sqlite3
 from typing import Literal
 
 from argon2 import PasswordHasher, Type
@@ -61,6 +62,8 @@ _PROCESS_SECRET = secrets.token_bytes(32)
 
 def session_key(token: str) -> str:
     configured = os.getenv("SESSION_SECRET")
+    if not configured and os.getenv("DATABASE_URL"):
+        raise sqlite3.OperationalError("Shared SESSION_SECRET is required")
     secret = configured.encode() if configured else _PROCESS_SECRET
     return hmac.digest(secret, token.encode(), "sha256").hex()
 
