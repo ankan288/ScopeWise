@@ -1383,7 +1383,6 @@ label {
 .input-icon-wrap input {
   width: 100%;
   margin: 0;
-  padding: 11px 42px 11px 40px;
   border: 1px solid #d7d9e6;
   border-radius: 10px;
   font-size: 14.5px;
@@ -1393,6 +1392,13 @@ label {
   transition:
     border-color 0.15s,
     box-shadow 0.15s;
+}
+/* Match the global input selector's specificity and reserve space for icons. */
+.auth-form .input-icon-wrap input {
+  padding-left: 40px;
+}
+.auth-form .input-icon-wrap input:has(+ .pw-toggle) {
+  padding-right: 46px;
 }
 .input-icon-wrap input:focus {
   border-color: var(--violet);
