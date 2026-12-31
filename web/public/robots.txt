@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Allow: /features
+Allow: /how-it-works
+Disallow: /v1/
+Disallow: /health
+
+Sitemap: https://scopewise-pi.vercel.app/sitemap.xml

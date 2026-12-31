@@ -78,7 +78,7 @@ export default defineConfig({
           await writeFile(path.join(folder,'index.html'), html)
         }
         await writeFile(path.join(dir,'sitemap.xml'), '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls.join('') + '</urlset>')
-        await writeFile(path.join(dir,'robots.txt'), 'User-agent: *\nDisallow: /v1/\nSitemap: ' + publicOrigin + '/sitemap.xml\n')
+        await writeFile(path.join(dir,'robots.txt'), 'User-agent: *\nDisallow: /v1/\nDisallow: /health\nSitemap: ' + publicOrigin + '/sitemap.xml\n')
       },
     },
   ],

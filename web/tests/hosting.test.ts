@@ -19,7 +19,7 @@ test('Only marketing pages can be indexed and canonical URLs omit portal data',a
   const pages = (['landing','features','how-it-works'] as const).map(page=>metadata(page))
   assert.equal(new Set(pages.map(p=>p.canonical)).size,3)
   assert.equal(new Set(pages.map(p=>p.description)).size,3)
-  for (const page of [metadata('login'),metadata('register'),metadata('landing',true)]) {
+  for (const page of [metadata('login'),metadata('register'),metadata('not-found'),metadata('landing',true)]) {
     assert.match(page.robots,/noindex/)
     assert.equal(page.canonical,'')
   }

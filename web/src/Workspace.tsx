@@ -141,8 +141,15 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const [inviteStatus,setInviteStatus] = useState('')
   const [mode, setMode] = useState<Mode>('loading')
   const [history, setHistory] = useState<Snapshot[]>([])
+  const draftKey = `scopewise.draft.${authUser?.id || 'local'}`
   const [stage, setStage] = useState<Stage | null>(null)
-  const [text, setText] = useState('')
+  const [text, setText] = useState(() => {
+    try {
+      return localStorage.getItem(draftKey) || ''
+    } catch {
+      return ''
+    }
+  })
   const [reply, setReply] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -490,11 +497,26 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     setBusy(false)
     setError('')
   }
+  useEffect(() => {
+    if (stage || reply || history.length) return
+    try {
+      if (text) localStorage.setItem(draftKey, text)
+      else localStorage.removeItem(draftKey)
+    } catch {
+      // Ignore storage errors in restricted environments.
+    }
+  }, [draftKey, history.length, reply, stage, text])
+
   function discard() {
     cancel()
     setStage(null)
     setEditor(null)
     setText('')
+    try {
+      localStorage.removeItem(draftKey)
+    } catch {
+      // Ignore storage errors.
+    }
     setReply(false)
     setModal(null)
     goTop()
@@ -788,6 +810,15 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
         ]
         const saved = await persistProject(nextHistory, signal)
         if (signal.aborted) return
+        // Clear only the draft we just saved, leaving newer edits in other tabs intact.
+        if (!history.length) {
+          try {
+            if (localStorage.getItem(draftKey) === stage.messages[0]?.text)
+              localStorage.removeItem(draftKey)
+          } catch {
+            // Storage can be unavailable in restricted browsers.
+          }
+        }
         setHistory(saved)
         notify('Version ' + version + ' saved')
         setFeedback(null)

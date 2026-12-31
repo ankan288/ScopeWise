@@ -16,3 +16,8 @@ export function publicPageFromPath(pathname: string): PublicPage {
   }
   return 'landing'
 }
+
+export function isUnknownPublicPath(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, '') || '/'
+  return !Object.values(PUBLIC_PATHS).includes(path as (typeof PUBLIC_PATHS)[PublicPage])
+}
