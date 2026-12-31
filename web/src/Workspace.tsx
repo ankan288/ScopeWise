@@ -151,7 +151,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const [skip, setSkip] = useState<Key[]>([])
   const [waitUntil, setWait] = useState(0)
   const [liveUnavailable, setLiveUnavailable] = useState(false)
-  const [palette, setPalette] = useAppearance<CorbelPalette>('scopewise.palette', ['mono', 'pastel', 'sage', 'ocean'], 'pastel')
+  const [palette, setPalette] = useAppearance<CorbelPalette>('scopewise.palette', ['royal', 'mono', 'pastel', 'sage', 'ocean'], 'royal')
   const [theme, setTheme] = useAppearance<CorbelTheme>('scopewise.theme', ['dark', 'light'],
     window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
   const { notify, notification } = useToast()
