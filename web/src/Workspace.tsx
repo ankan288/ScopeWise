@@ -67,6 +67,7 @@ import {
   nextSample,
   status,
   formatBrief,
+  reviewTerms,
   readinessScore,
   compareSnapshots,
   portalLink,
@@ -1044,7 +1045,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                     <details className="my-3"><summary>Review individual requirements</summary>
                       {portalData.snapshot.decisions.filter(r=>r.status==='confirmed').map(({field,value})=>{
                         const item=items[field]||{note:'',verdict:'Comment'}
-                        return <div key={field} className="my-3"><strong>{labels[field]}</strong><p>{value}</p>
+                        return <div key={field} className="my-3"><strong>{labels[field]}</strong><p>{reviewTerms(portalData.snapshot)[field] || value}</p>
                           <select aria-label={labels[field]+' decision'} value={items[field]?.verdict||''} onChange={e=>{const copy={...items};if(e.target.value)copy[field]={...item,verdict:e.target.value};else delete copy[field];setItems(copy)}}>
                             <option value="">Skip</option><option>Accept</option><option>Revise</option><option>Comment</option>
                           </select>

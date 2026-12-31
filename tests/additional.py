@@ -241,7 +241,15 @@ try:
                 click("Close")
                 client = browser.new_page()
                 client.on("pageerror", lambda error: errors.append(str(error)))
+                client.set_viewport_size({"width": 390, "height": 844})
                 client.goto(url)
+                name = client.get_by_label("Your name")
+                expect(name).to_be_visible()
+                assert name.evaluate("el => parseFloat(getComputedStyle(el).borderTopWidth) > 0")
+                assert client.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                if action == "Request changes":
+                    for line in ("Online ordering remains excluded", "20 February 2027", "Revised total INR 35000"):
+                        expect(client.locator(".brief")).to_contain_text(line)
                 client.get_by_label("Your name").fill("Asha Rao")
                 if action == "Request changes":
                     client.get_by_text("Review individual requirements", exact=True).click()
@@ -309,6 +317,8 @@ try:
                 ("We don't need checkout", []),
                 ("No need to rush", []),
                 ("make an Android app", ["scope"]),
+                ("Add delivery tracking", ["pages"]),
+                ("Add a Bengali version", ["pages"]),
             ]:
                 click("Add reply")
                 page.locator("#message").fill(phrase)
@@ -322,14 +332,29 @@ try:
                 click("Discard draft")
                 click("Discard")
             print("Custom reply alerts passed", flush=True)
+            page.set_viewport_size({"width": 360, "height": 800})
             estimate.click()
-            page.get_by_label("Requested change", exact=True).fill("Add checkout")
+            page.get_by_label("Requested change", exact=True).fill("Add online payments")
             page.get_by_label("Current total").fill("25000")
-            page.get_by_label("Hourly rate").fill("500")
-            page.get_by_label("Extra hours").fill("4")
+            page.get_by_label("Hourly rate").fill("1000")
+            page.get_by_label("Extra hours").fill("10")
+            page.get_by_label("Extra days").fill("5")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert estimate.evaluate("el => el.parentElement.scrollWidth <= el.parentElement.clientWidth + 1")
             click("Save change as version 5 for fresh approval")
             say("Version 5 · Ready for client review")
-            expect(page.locator(".brief").last).to_contain_text("revised total INR 27000")
+            expect(page.locator(".brief").last).to_contain_text("revised total INR 35000")
+            page.set_viewport_size({"width": 1440, "height": 940})
+            with page.expect_download() as change_pdf:
+                click("Export PDF")
+            pdf = images / "amendment.pdf"
+            change_pdf.value.save_as(pdf)
+            if shutil.which("pdftotext"):
+                contents = " ".join(subprocess.check_output(
+                    ["pdftotext", str(pdf), "-"], text=True
+                ).split())
+                for expected in ("Online ordering remains excluded", "20 February 2027", "Revised total INR 35000"):
+                    assert expected in contents, expected
             print("Change order saved with fresh approval required", flush=True)
             url = respond(
                 "Request changes", "Changes requested by Asha Rao", "Revise the menu"

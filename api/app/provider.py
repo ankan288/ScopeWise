@@ -498,7 +498,9 @@ _CREEP_RULES = [
     (
         "pages",
         "medium",
-        ("blog", "booking", "admin", "dashboard", "login", "portal", "cms", "newsletter", "extra page", "also add"),
+        ("blog", "booking", "admin", "dashboard", "login", "portal", "cms", "newsletter", "extra page", "also add", "delivery tracking", "order tracking", "shipment tracking",
+         "multilingual", "another language", "second language", "in bengali", "in hindi",
+         "bengali version", "bangla version", "hindi version", "bengali translation"),
         "Additional pages or features requested",
         "Expands page count or custom functionality beyond the agreed page list.",
     ),
