@@ -187,7 +187,15 @@ async def gemini(stage, data):
     opts = types.HttpOptions(
         timeout=20000, retry_options=types.HttpRetryOptions(attempts=1)
     )
+    model = gemini_model()
+    # Bound reasoning overhead for structured extraction, not arbitrary custom models.
+    thinking = None
+    if re.fullmatch(r"(?:models/)?gemini-3(?:[.]\d+)?-flash(?:-lite)?(?:-preview)?", model):
+        thinking = types.ThinkingConfig(thinking_level=types.ThinkingLevel.MINIMAL)
+    elif model.removeprefix("models/") in {"gemini-2.5-flash", "gemini-2.5-flash-lite"}:
+        thinking = types.ThinkingConfig(thinking_budget=0)
     config = types.GenerateContentConfig(
+        thinking_config=thinking,
         system_instruction=PROMPTS[stage],
         response_mime_type="application/json",
         response_json_schema=SCHEMAS[stage],
@@ -195,7 +203,7 @@ async def gemini(stage, data):
     try:
         async with genai.Client(api_key=key, http_options=opts).aio as client:
             result = await client.models.generate_content(
-                model=gemini_model(),
+                model=model,
                 contents=json.dumps(data, ensure_ascii=False),
                 config=config,
             )
@@ -219,7 +227,25 @@ async def attempt(name, call, stage, payload, limit):
                                      record_exception=False, set_status_on_exception=False) as span:
         span.set_attribute("ai.provider", name)
         try:
-            return await _attempt(name, call, stage, payload, limit)
+            deadline = time.monotonic() + limit
+            try:
+                return await _attempt(name, call, stage, payload, limit)
+            except ProviderError as exc:
+                # Retry a fast Gemini overload once within the same stage budget.
+                # Quota and explicit server delays belong to the shared circuit.
+                if name != "gemini" or not exc.retry or exc.status != 503 or exc.delay:
+                    raise
+                pause = random.uniform(0.5, 1.0)
+                if deadline - time.monotonic() < pause + 3:
+                    raise
+                if await runtime.coordinated(runtime.remaining, name):
+                    raise
+                runtime.event("ai_retry", provider=name, stage=stage, retry_seconds=round(pause, 2))
+                await asyncio.sleep(pause)
+                remaining = deadline - time.monotonic()
+                if remaining < 3:
+                    raise
+                return await _attempt(name, call, stage, payload, remaining)
         except ProviderError as exc:
             span.set_status(trace.StatusCode.ERROR)
             span.set_attribute("error.type", str(exc.status or "unavailable"))
@@ -265,10 +291,26 @@ def unique(rows):
 
 
 # Leave time for verification and the HTTP response after a slow first pass.
-PRIMARY_SECONDS = 5
+PRIMARY_SECONDS = 10
 BACKUP_SECONDS = 7
-SOLO_SECONDS = 9
-ANALYSIS_SECONDS = 22
+SOLO_SECONDS = 10
+# Allow two primary passes, then a verification fallback and coordination.
+ANALYSIS_SECONDS = 2 * PRIMARY_SECONDS + BACKUP_SECONDS + 2
+
+
+def single_brief(text):
+    """Keep one verbatim copy only when the entire message repeats."""
+    text = text.strip()
+    for boundary in re.finditer(r"(?<=[.!?।])\s+|\n\s*", text):
+        end = boundary.start()
+        if end > len(text) // 2:
+            break
+        block = text[:end]
+        if block and text.startswith(block, boundary.end()):
+            parts = text.split(block)
+            if not parts[0] and not parts[-1] and all(gap.isspace() for gap in parts[1:-1]):
+                return block
+    return text
 
 
 async def analyze_live(req: Analyze, send=None, fallback=None):
@@ -308,6 +350,10 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
                     call = backup
                     using_backup = True
                     continue
+                # The Gemini stage already handled overload recovery. Avoid
+                # multiplying retries when no other provider is available.
+                if not using_backup and exc.status == 503:
+                    raise
                 wait = await runtime.coordinated(runtime.remaining, name)
                 # If both providers were throttled, retry the first to recover.
                 if using_backup and primary_retryable and (not exc.retry or
@@ -332,8 +378,8 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
                 runtime.event("ai_retry", provider=name, stage=stage, retry_seconds=round(pause, 2))
                 await asyncio.sleep(pause)
 
-    source = {m.id: mask(m.text) for m in req.messages}
     latest = req.messages[-1].id
+    source = {m.id: mask(single_brief(m.text) if m.id == latest else m.text) for m in req.messages}
     previous = {d.field: d for d in req.current}
     data = {"catalog": CATALOG, **req.model_dump(include={"messages", "current"})}
     for message in data["messages"]:
@@ -452,7 +498,9 @@ _CREEP_RULES = [
     (
         "pages",
         "medium",
-        ("blog", "booking", "admin", "dashboard", "login", "portal", "cms", "newsletter", "extra page", "also add"),
+        ("blog", "booking", "admin", "dashboard", "login", "portal", "cms", "newsletter", "extra page", "also add", "delivery tracking", "order tracking", "shipment tracking",
+         "multilingual", "another language", "second language", "in bengali", "in hindi",
+         "bengali version", "bangla version", "hindi version", "bengali translation"),
         "Additional pages or features requested",
         "Expands page count or custom functionality beyond the agreed page list.",
     ),
@@ -634,10 +682,11 @@ async def detect_scope_creep(req: ScopeCreepRequest, live: bool) -> ScopeCreepRe
         "newest_message": latest.text,
     }
     if live:
-        # Keep both attempts within the UI's 16-second scope-check timeout.
+        # Keep both providers within the UI's 20-second scope-check timeout.
         for name, generate in (("gemini", gemini), (backup_name(), grok)):
             try:
-                response = await attempt(name, generate, "scope", payload, 7)
+                limit = PRIMARY_SECONDS if name == "gemini" else BACKUP_SECONDS
+                response = await attempt(name, generate, "scope", payload, limit)
                 parsed = json.loads(response)
                 if not isinstance(parsed.get("alerts"), list):
                     continue

@@ -115,7 +115,7 @@ function App() {
         onGetStarted={() => navigatePublic('register')} onLogin={() => navigatePublic('login')}
         showBackground={!greetingVisible} />
     </div>
-    {greetingVisible && <Preloader onComplete={completePreloader} />}
+    {greetingVisible && <><Preloader onComplete={completePreloader} /><button type="button" className="sw-skip" onClick={completePreloader}>Skip intro</button></>}
   </>
 }
 

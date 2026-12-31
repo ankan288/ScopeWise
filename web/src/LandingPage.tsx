@@ -1,15 +1,17 @@
 import { lazy, Suspense, useEffect, useState, type MouseEvent } from 'react'
 import { PUBLIC_PATHS, type LandingRoute } from './publicRoutes'
+import { DuskHome } from './DuskHome'
+import './dusk.css'
 import { PageLoading } from './PageLoading'
 
 const GhostFibers = lazy(() => import('./GhostFibers.jsx'))
-const FeatureShowcase = lazy(() => import('./MarketingDetails').then(m => ({ default: m.FeatureShowcase })))
-const WorkflowShowcase = lazy(() => import('./WorkflowShowcase').then(m => ({ default: m.WorkflowShowcase })))
-import {
-  ArrowRight,
-  Menu,
-  X,
-} from 'lucide-react'
+const FeatureShowcase = lazy(() =>
+  import('./MarketingDetails').then((m) => ({ default: m.FeatureShowcase })),
+)
+const WorkflowShowcase = lazy(() =>
+  import('./WorkflowShowcase').then((m) => ({ default: m.WorkflowShowcase })),
+)
+import { ArrowRight, Menu, X } from 'lucide-react'
 
 type LandingProps = {
   page: LandingRoute
@@ -25,7 +27,13 @@ const NAV_ITEMS: { page: LandingRoute; label: string }[] = [
   { page: 'how-it-works', label: 'How It Works' },
 ]
 
-export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackground = true }: LandingProps) {
+export function LandingPage({
+  page,
+  onNavigate,
+  onGetStarted,
+  onLogin,
+  showBackground = true,
+}: LandingProps) {
   const [menuOpen, setMenuOpen] = useState(false)
 
   useEffect(() => setMenuOpen(false), [page])
@@ -53,21 +61,27 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
   }
 
   return (
-    <div className="landing-shell">
-      <div className="landing-fibers" aria-hidden="true">
-        <Suspense fallback={null}>{showBackground && <GhostFibers
-          glowColor="#8b5cf6"
-          layers={3}
-          twist={1.2}
-          threads={72}
-          fiberStyle="dots"
-          depthOfField={0.85}
-          hoverEffect="focus"
-          intro={true}
-          mouseInteraction={true}
-          lightMode={true}
-        />}</Suspense>
-      </div>
+    <div className={page === 'landing' ? 'landing-shell sw-dusk' : 'landing-shell'}>
+      {page !== 'landing' && (
+        <div className="landing-fibers" aria-hidden="true">
+          <Suspense fallback={null}>
+            {showBackground && (
+              <GhostFibers
+                glowColor="#8b5cf6"
+                layers={3}
+                twist={1.2}
+                threads={72}
+                fiberStyle="dots"
+                depthOfField={0.85}
+                hoverEffect="focus"
+                intro={true}
+                mouseInteraction={true}
+                lightMode={true}
+              />
+            )}
+          </Suspense>
+        </div>
+      )}
       <header className="landing-header">
         <div className="containerx between">
           <a
@@ -84,11 +98,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
             <button type="button" className="headbtn" onClick={onLogin}>
               Login
             </button>
-            <button
-              type="button"
-              className="primary landing-nav-cta"
-              onClick={onGetStarted}
-            >
+            <button type="button" className="primary landing-nav-cta" onClick={onGetStarted}>
               Get Started
               <ArrowRight />
             </button>
@@ -135,356 +145,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
 
       <main className={page === 'landing' ? 'landing-main landing-main--home' : 'landing-main'}>
         <div className="landing-page-content" key={page}>
-          {page === 'landing' && (
-            <section id="home" className="hero-section">
-              <div className="containerx hero-grid">
-                <div className="hero-copy">
-                  <h1>Turn vague client requests into clear project briefs.</h1>
-                  <p className="hero-sub">
-                    ScopeWise helps freelancers and agencies transform unstructured
-                    client messages into evidence-backed decisions, prioritized
-                    follow-up questions, and approvable project briefs.
-                  </p>
-                  <div className="hero-actions">
-                    <button
-                      type="button"
-                      className="primary hero-btn"
-                      onClick={onGetStarted}
-                    >
-                      Get Started
-                      <ArrowRight />
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary hero-btn"
-                      onClick={onLogin}
-                    >
-                      Login
-                    </button>
-                  </div>
-                </div>
-
-                <div className="hero-visual" aria-hidden="true">
-                  <svg
-                    viewBox="0 0 520 420"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="hero-svg"
-                  >
-                    <defs>
-                      <linearGradient id="heroCardGrad" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stopColor="#ffffff" />
-                        <stop offset="100%" stopColor="#f5f2ff" />
-                      </linearGradient>
-                      <linearGradient id="violetGrad" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stopColor="#7c5ef0" />
-                        <stop offset="100%" stopColor="#5736ce" />
-                      </linearGradient>
-                      <filter
-                        id="softShadow"
-                        filterUnits="userSpaceOnUse"
-                        x="-64"
-                        y="-64"
-                        width="648"
-                        height="548"
-                      >
-                        <feDropShadow
-                          dx="0"
-                          dy="14"
-                          stdDeviation="18"
-                          floodColor="#4427b8"
-                          floodOpacity="0.12"
-                        />
-                      </filter>
-                    </defs>
-
-                    {/* Client message card (left) */}
-                    <g filter="url(#softShadow)">
-                      <rect
-                        x="28"
-                        y="48"
-                        width="215"
-                        height="148"
-                        rx="16"
-                        fill="#ffffff"
-                        stroke="#e2e3ed"
-                      />
-                      <rect
-                        x="46"
-                        y="66"
-                        width="82"
-                        height="20"
-                        rx="10"
-                        fill="#f1edff"
-                      />
-                      <rect
-                        x="56"
-                        y="73"
-                        width="62"
-                        height="6"
-                        rx="3"
-                        fill="#6241db"
-                      />
-                      <rect
-                        x="46"
-                        y="100"
-                        width="174"
-                        height="10"
-                        rx="5"
-                        fill="#d7d9e8"
-                      />
-                      <rect
-                        x="46"
-                        y="119"
-                        width="156"
-                        height="10"
-                        rx="5"
-                        fill="#d7d9e8"
-                      />
-                      <rect
-                        x="46"
-                        y="138"
-                        width="126"
-                        height="10"
-                        rx="5"
-                        fill="#b8a8f8"
-                      />
-                      <rect
-                        x="46"
-                        y="157"
-                        width="162"
-                        height="10"
-                        rx="5"
-                        fill="#e4e5f0"
-                      />
-                    </g>
-
-                    {/* Connecting AI flow line */}
-                    <path
-                      d="M243 122 C280 122, 275 182, 304 182"
-                      stroke="#8b70f0"
-                      strokeWidth="2.5"
-                      strokeDasharray="6 6"
-                      strokeLinecap="round"
-                    />
-                    <circle cx="274" cy="152" r="18" fill="url(#violetGrad)" />
-                    <path
-                      d="M274 143l2.2 6.3 6.3 2.2-6.3 2.2-2.2 6.3-2.2-6.3-6.3-2.2 6.3-2.2z"
-                      fill="#ffffff"
-                    />
-
-                    {/* Structured Brief Card (right/front) */}
-                    <g filter="url(#softShadow)">
-                      <rect
-                        x="180"
-                        y="128"
-                        width="308"
-                        height="244"
-                        rx="20"
-                        fill="url(#heroCardGrad)"
-                        stroke="#d9d2f7"
-                        strokeWidth="1.5"
-                      />
-                      <rect
-                        x="204"
-                        y="152"
-                        width="136"
-                        height="14"
-                        rx="7"
-                        fill="#202039"
-                      />
-                      <rect
-                        x="404"
-                        y="148"
-                        width="62"
-                        height="22"
-                        rx="11"
-                        fill="#e6f7ee"
-                      />
-                      <circle cx="416" cy="159" r="4" fill="#18864b" />
-                      <rect
-                        x="425"
-                        y="156"
-                        width="30"
-                        height="6"
-                        rx="3"
-                        fill="#18864b"
-                      />
-
-                      {/* Row 1: Confirmed */}
-                      <rect
-                        x="204"
-                        y="186"
-                        width="260"
-                        height="46"
-                        rx="12"
-                        fill="#ffffff"
-                        stroke="#e7e4f4"
-                      />
-                      <circle cx="224" cy="209" r="9" fill="#6241db" />
-                      <path
-                        d="m220 209 3 3 5-6"
-                        stroke="#ffffff"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                      <rect
-                        x="244"
-                        y="200"
-                        width="110"
-                        height="8"
-                        rx="4"
-                        fill="#202039"
-                      />
-                      <rect
-                        x="244"
-                        y="214"
-                        width="165"
-                        height="6"
-                        rx="3"
-                        fill="#8e91a8"
-                      />
-                      <rect
-                        x="418"
-                        y="202"
-                        width="34"
-                        height="14"
-                        rx="7"
-                        fill="#f1edff"
-                      />
-
-                      {/* Row 2: Unclear / Question */}
-                      <rect
-                        x="204"
-                        y="244"
-                        width="260"
-                        height="46"
-                        rx="12"
-                        fill="#ffffff"
-                        stroke="#e7e4f4"
-                      />
-                      <circle cx="224" cy="267" r="9" fill="#f59e0b" />
-                      <path
-                        d="M224 263v4m0 3.5h.01"
-                        stroke="#ffffff"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                      />
-                      <rect
-                        x="244"
-                        y="258"
-                        width="128"
-                        height="8"
-                        rx="4"
-                        fill="#202039"
-                      />
-                      <rect
-                        x="244"
-                        y="272"
-                        width="148"
-                        height="6"
-                        rx="3"
-                        fill="#8e91a8"
-                      />
-                      <rect
-                        x="418"
-                        y="260"
-                        width="34"
-                        height="14"
-                        rx="7"
-                        fill="#fef3c7"
-                      />
-
-                      {/* Row 3: Confirmed */}
-                      <rect
-                        x="204"
-                        y="302"
-                        width="260"
-                        height="46"
-                        rx="12"
-                        fill="#ffffff"
-                        stroke="#e7e4f4"
-                      />
-                      <circle cx="224" cy="325" r="9" fill="#6241db" />
-                      <path
-                        d="m220 325 3 3 5-6"
-                        stroke="#ffffff"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                      <rect
-                        x="244"
-                        y="316"
-                        width="96"
-                        height="8"
-                        rx="4"
-                        fill="#202039"
-                      />
-                      <rect
-                        x="244"
-                        y="330"
-                        width="176"
-                        height="6"
-                        rx="3"
-                        fill="#8e91a8"
-                      />
-                      <rect
-                        x="418"
-                        y="318"
-                        width="34"
-                        height="14"
-                        rx="7"
-                        fill="#f1edff"
-                      />
-                    </g>
-
-                    {/* Floating badge */}
-                    <g filter="url(#softShadow)">
-                      <rect
-                        x="46"
-                        y="250"
-                        width="162"
-                        height="56"
-                        rx="14"
-                        fill="url(#violetGrad)"
-                      />
-                      <circle
-                        cx="72"
-                        cy="278"
-                        r="13"
-                        fill="rgba(255,255,255,0.2)"
-                      />
-                      <path
-                        d="m67 278 3.5 3.5 7-7"
-                        stroke="#ffffff"
-                        strokeWidth="2.4"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                      <rect
-                        x="94"
-                        y="268"
-                        width="90"
-                        height="8"
-                        rx="4"
-                        fill="#ffffff"
-                      />
-                      <rect
-                        x="94"
-                        y="282"
-                        width="64"
-                        height="6"
-                        rx="3"
-                        fill="#d7ccff"
-                      />
-                    </g>
-                  </svg>
-                </div>
-              </div>
-            </section>
-          )}
+          {page === 'landing' && <DuskHome start={onGetStarted} />}
           <Suspense fallback={<PageLoading />}>
             {page === 'features' && <FeatureShowcase />}
             {page === 'how-it-works' && <WorkflowShowcase />}
@@ -498,9 +159,7 @@ export function LandingPage({ page, onNavigate, onGetStarted, onLogin, showBackg
             <img src="/mark.svg" width={40} height={40} alt="" />
             Scope<span>Wise</span>
           </div>
-          <p className="small">
-            Evidence-based project scoping and client brief clarification.
-          </p>
+          <p className="small">Evidence-based project scoping and client brief clarification.</p>
         </div>
       </footer>
     </div>
