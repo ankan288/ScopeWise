@@ -1,6 +1,6 @@
 # ScopeWise • Team Olympus
 
-[Open ScopeWise](https://scopewise-pi.vercel.app/) · [CodePulse Round 2 walkthrough](evidence/submission.md) · [Production setup](docs/hosting.md)
+[Open ScopeWise](https://scopewise-pi.vercel.app/) · [CodePulse Round 2 walkthrough](evidence/submission.md) · [Production setup](docs/hosting.md) · [Reliability and staging](docs/reliability.md)
 
 ScopeWise helps a freelancer turn a website request into a versioned brief. Review evidence, resolve questions, export a PDF and collect a response for a specific version. The launcher and some configuration names retain the original BriefReady name.
 

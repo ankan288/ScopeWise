@@ -1,0 +1,19 @@
+name: scopewise-staging
+services:
+  staging:
+    build: .
+    ports:
+      - "127.0.0.1:8020:8000"
+    environment:
+      APP_MODE: fixture
+      SCOPEWISE_DB_PATH: /data/staging.db
+      FEATURE_LIVE_AI: "false"
+      FEATURE_INVITATIONS: "false"
+      FEATURE_UPLOADS: "false"
+    tmpfs:
+      - /data:uid=10001,gid=10001,mode=0700
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/ready', timeout=6)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3

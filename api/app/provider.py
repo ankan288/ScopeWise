@@ -8,6 +8,8 @@ import time
 import random
 
 from . import ai_runtime as runtime
+from .telemetry import tracer
+from opentelemetry import trace
 
 import httpx
 import httpx2
@@ -212,9 +214,21 @@ def backup_name():
 
 
 async def attempt(name, call, stage, payload, limit):
+    with tracer.start_as_current_span("ai." + stage, kind=trace.SpanKind.CLIENT,
+                                     record_exception=False, set_status_on_exception=False) as span:
+        span.set_attribute("ai.provider", name)
+        try:
+            return await _attempt(name, call, stage, payload, limit)
+        except ProviderError as exc:
+            span.set_status(trace.StatusCode.ERROR)
+            span.set_attribute("error.type", str(exc.status or "unavailable"))
+            raise
+
+
+async def _attempt(name, call, stage, payload, limit):
     generation, wait = await runtime.coordinated(runtime.admit, name)
     if wait:
-        runtime.log.info("ai provider=%s stage=%s status=cooldown wait=%.2f", name, stage, wait)
+        runtime.event("ai_cooldown", provider=name, stage=stage, wait_seconds=round(wait, 2))
         raise ProviderError(retry=True, status=429, delay=wait)
     start = time.monotonic()
     status = "cancelled"
@@ -239,8 +253,9 @@ async def attempt(name, call, stage, payload, limit):
         raise ProviderError() from None
     finally:
         await runtime.coordinated(runtime.outcome, name, generation, kind, hint)
-        runtime.log.info("ai provider=%s stage=%s status=%s ms=%d",
-                         name, stage, status, (time.monotonic()-start)*1000)
+        runtime.event("ai_attempt", provider=name, stage=stage, status=str(status),
+                      elapsed_ms=round((time.monotonic()-start)*1000, 2),
+                      message=f"ai provider={name} stage={stage} status={status}")
 
 
 def unique(rows):
@@ -300,7 +315,7 @@ async def analyze_live(req: Analyze, send=None, fallback=None):
                         raise
                     budget -= 1
                     pause = (0.5 if send is None else 0.01) + random.uniform(0.01, 0.15)
-                runtime.log.info("ai provider=%s stage=%s retry_in=%.2f", name, stage, pause)
+                runtime.event("ai_retry", provider=name, stage=stage, retry_seconds=round(pause, 2))
                 await asyncio.sleep(pause)
 
     source = {m.id: mask(m.text) for m in req.messages}

@@ -1,12 +1,12 @@
 """Bounded database queue with expiring leases and owner-scoped results."""
 import asyncio
 import json
-import logging
+from . import telemetry
 import time
 import uuid
 from . import reliability, storage
 
-log = logging.getLogger("uvicorn.error")
+
 LEASE = 90
 MAX_ATTEMPTS = 2
 TTL = 600
@@ -91,15 +91,18 @@ async def worker_loop(execute):
                 idle = min(idle * 1.5, 3)
                 continue
             idle = .5
-            try:
-                result = await asyncio.wait_for(execute(job), timeout=LEASE-10)
-            except Exception:
-                log.warning("AI queue job failed (details withheld)")
-                result = (503, {"code":"analysis_unavailable","message":"Analysis interrupted. Please retry.",
-                                "retryable":True}, {})
+            with telemetry.tracer.start_as_current_span(
+                "ai.job", record_exception=False, set_status_on_exception=False
+            ) as span:
+                try:
+                    result = await asyncio.wait_for(execute(job), timeout=LEASE-10)
+                except Exception:
+                    result = (503, {"code":"analysis_unavailable","message":"Analysis interrupted. Please retry.",
+                                    "retryable":True}, {})
+                telemetry.record_job(span, job["created_at"], result[0])
             await asyncio.to_thread(finish, job, result)
         except asyncio.CancelledError:
             raise
         except Exception:
-            log.warning("AI queue storage unavailable; retrying")
+            telemetry.event("queue_storage_unavailable")
             await asyncio.sleep(3)

@@ -8,6 +8,7 @@ test('API and health routes precede the React fallback', async () => {
     'https://example.onrender.com/v1/:path*',
     'https://example.onrender.com/health',
     'https://example.onrender.com/ready',
+    'https://example.onrender.com/live',
     '/index.html',
   ])
   assert.throws(() => hosting('http://localhost:8000'))

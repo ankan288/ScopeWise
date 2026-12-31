@@ -1,5 +1,5 @@
 """Transactional email delivered only to account addresses."""
-import logging
+from .telemetry import enabled, event
 import os
 import smtplib
 import ssl
@@ -16,6 +16,8 @@ def configured():
 
 
 def invitation_origin():
+    if not enabled("INVITATIONS"):
+        return None
     origin = os.getenv("PUBLIC_APP_URL", "").rstrip("/")
     url = urlsplit(origin)
     if (configured() and url.scheme == "https" and url.hostname and not url.username
@@ -41,7 +43,7 @@ def deliver(recipient, subject, body, *, key=None):
                 return True
         except (ValueError, httpx.HTTPError, AttributeError):
             pass
-        logging.error("Resend did not acknowledge the message")
+        event("email_failure", reason="resend_unacknowledged")
         return False
     message = EmailMessage()
     message['From'] = os.environ['SMTP_FROM']
@@ -56,5 +58,5 @@ def deliver(recipient, subject, body, *, key=None):
             server.send_message(message)
         return True
     except (OSError, ValueError, smtplib.SMTPException):
-        logging.error("Transactional mail delivery failed")
+        event("email_failure", reason="delivery_failed")
         return False

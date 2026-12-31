@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from . import reliability
 import hashlib
 import json
-import logging
+from .telemetry import event
 import math
 import random
 import time
@@ -13,7 +13,7 @@ from datetime import timezone
 from email.utils import parsedate_to_datetime
 from dataclasses import dataclass
 
-log = logging.getLogger("uvicorn.error")
+
 cooldowns = {}
 _circuits = {}
 FAILURE_THRESHOLD = 3
@@ -133,7 +133,7 @@ async def shared(uid, operation, data, run):
     key = (uid, operation, hashlib.sha256(raw.encode()).digest())
     update = {"request_id": data.request_id} if hasattr(data, "request_id") else {}
     if key in _cache and _cache[key][0] > time.monotonic():
-        log.info("ai operation=%s cache=hit", operation)
+        event("ai_cache", operation=operation, cache="hit")
         return _cache[key][1].model_copy(deep=True, update=update)
 
     async def compute():
@@ -152,7 +152,7 @@ async def shared(uid, operation, data, run):
     if flight is None:
         flight = _pending[key] = Flight(asyncio.create_task(compute()))
     else:
-        log.info("ai operation=%s cache=joined", operation)
+        event("ai_cache", operation=operation, cache="joined")
     flight.waiters += 1
     try:
         result = await asyncio.shield(flight.task)

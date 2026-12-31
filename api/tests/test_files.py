@@ -28,6 +28,10 @@ def test_private_files(monkeypatch, tmp_path):
     s3=files.client()
     monkeypatch.setattr(files,"client",lambda:s3)
     payload=dict(filename="notes.txt",content=base64.b64encode(b"sample").decode())
+    monkeypatch.setenv("FEATURE_UPLOADS", "false")
+    assert owner.get(path).json()["enabled"] is False
+    assert owner.post(path, json=payload).status_code == 503
+    monkeypatch.setenv("FEATURE_UPLOADS", "true")
     with Stubber(s3) as stub:
         for delete_project in (False,True):
             stub.add_response("put_object",{},dict(Bucket="testvalue",Key=ANY,Body=b"sample",ContentType="application/octet-stream"))
