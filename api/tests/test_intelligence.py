@@ -122,3 +122,12 @@ def test_named_payment_and_plain_explanation():
     out = reconcile(Analysis(request_id="review", base_version=0, changes=[vague], warnings=[]),
                     {"m0": text}, "m0", {})
     assert "rule" not in out.changes[0].reason and out.changes[0].status == "unclear"
+
+
+def test_reconcile_conflicting_spending_caps_and_equivalent_amounts():
+    text = "My maximum budget is ₹20,000. However, I cannot spend more than ₹10,000."
+    row = check(text, budget="₹20,000")["budget"]
+    assert row.status == "disputed" and row.value is None
+    assert [q.quote for q in row.evidence] == ["budget is ₹20,000", "cannot spend more than ₹10,000"]
+    assert "budget" not in check("Budget INR 20k. Budget ₹20,000. Products cost ₹100 each.")
+    assert "budget" not in check("Budget ₹20,000 or budget ₹25,000 if approved.")

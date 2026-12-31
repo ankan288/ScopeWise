@@ -41,3 +41,16 @@ test('A completed failed impact job can be submitted again with a fresh key', as
   for (let i=0; i<2; i++) await assert.rejects(request('/v1/impact', new AbortController().signal, {brief:'a'}))
   assert.notEqual(keys[0], keys[1])
 })
+
+test('Expired queued jobs allow a fresh analysis and auth errors stay visible', async t => {
+  const keys:string[] = []
+  t.mock.method(globalThis,'fetch',async (url:string,opts:RequestInit)=>{
+    if (url.startsWith('/v1/jobs/')) return new Response('',{status:404})
+    keys.push(new Headers(opts.headers).get('Idempotency-Key')!)
+    return keys.length===1 ? Response.json({job_id:'a'.repeat(32)},{status:202}) : new Response('',{status:401})
+  })
+  const run = ()=>request('/v1/analyze',new AbortController().signal,{messages:[]},'POST','expiry')
+  await assert.rejects(run,{code:503})
+  await assert.rejects(run,{code:401})
+  assert.notEqual(keys[0],keys[1])
+})

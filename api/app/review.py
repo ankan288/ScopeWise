@@ -58,6 +58,23 @@ def explicit_scope(text, existing):
     return parts
 
 
+def conflicting_caps(text):
+    """Compare stated spending limits, keeping exact passages for review."""
+    caps = {}
+    pattern = (r"\b(?:budget(?: is| of)?|cannot spend more than|can['’]t spend more than|spend up to)"
+               r"\s*[:=]?\s*(₹|INR|USD|\$|€|£|৳)\s*(\d[\d,]*(?:\.\d+)?)\s*(k\b|lakh\b)?")
+    for line in re.split(r"(?<=[.!?।])\s+|\n+", text):
+        if find(r"\b(?:if|range|between|per|monthly|from|or|optional|maybe)\b", line):
+            continue
+        for hit in re.finditer(pattern, line, re.I):
+            if len(hit[0]) > 500 or len(hit[2]) > 24:
+                continue
+            unit = hit[1].upper().replace("INR", "₹").replace("USD", "$")
+            scale = {"": 1, "k": 1000, "lakh": 100000}[(hit[3] or "").lower()]
+            caps[unit, float(hit[2].replace(",", "")) * scale] = hit[0].strip()
+    return list(caps.values())[-4:] if len(caps) > 1 else []
+
+
 def proposal_reason(row):
     quoted = " ".join(e.quote for e in row.evidence)
     if row.field == "scope":
@@ -180,7 +197,7 @@ def reconcile(output, source, latest, previous):
 
     excluded = find(r"\b(?:do not want|don't want|no|without)\s+(?:online )?(?:ordering|orders),\s*(?:online )?payments?(?:,? (?:or|and) (?:customer |user )?registration)?\b", text)
     blocked = find(r"(?:not be able to|cannot|can't|must not|do not|no)\s+(?:purchase|buy|pay|checkout|online purchases?)\b[^.!?\n]{0,50}", text)
-    positive = find(r"\b(?:with|want|include|enable|allow|accept|need) (?:online )?payments?\b", text)
+    positive = find(r"\b(?:with|want|include|enable|allow|accept|need) (?:(?:online|razorpay|stripe|paypal) )?payments?\b", text)
     if positive and blocked and not find(r"(?:not|don't|never)\s*$", text[:positive.start()]):
         for field in ("scope", "commerce"):
             suggest(field, [positive[0], blocked[0]], "Payment and purchase instructions may conflict.",
@@ -295,6 +312,11 @@ def reconcile(output, source, latest, previous):
                 suggest("scope", [line], "Some features are conditional or for later.",
                         "Which features are required at launch and which can wait?")
                 break
+
+    caps = conflicting_caps(text)
+    if caps:
+        suggest("budget", caps, "The client gave different spending limits.",
+                "Which budget and currency should we use?", dispute=True)
 
     for key, row in list(rows.items()):
         if key not in corrections and key in TOPICS and not previous:

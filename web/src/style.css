@@ -1695,3 +1695,30 @@ html:has(.cb[data-theme=dark]) { background: #050F2A; color-scheme: dark; }
 .cb[data-theme=dark] .primary:not(:disabled):hover {background:var(--lavender)}
 .cb[data-theme=dark] .logo span {color:var(--sky)}
 .cb mark {background:#c5dcff;color:var(--midnight)}
+
+.skip-main {
+  position: fixed;
+  z-index: 50;
+  left: 1rem;
+  top: 1rem;
+  padding: .75rem 1rem;
+  color: var(--ice);
+  background: var(--midnight);
+  border-radius: 8px;
+  transform: translateY(-200%);
+}
+.skip-main:focus { transform: none; }
+#main-content { scroll-margin-top: 84px; }
+.cb[data-theme=dark] .jump { color: var(--ice); text-decoration: underline; }
+@media (max-width: 700px) {
+  .landing-menu-btn, .landing-mobile-nav a, .cb .jump, .cb .actions button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .cb :is(.layout, .layout > *, .decision, .detail, .source, .notice) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .cb :is(textarea, input:not([type=checkbox]), select), .auth-card input { font-size: 16px; }
+  .cb .notice button { max-width: 100%; white-space: normal; }
+}

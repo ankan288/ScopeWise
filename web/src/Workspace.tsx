@@ -1,4 +1,4 @@
-import { fallbackAllowed, limitedChanges, limitedNotice } from './limitedAnalysis'
+import { checkedAnalysis, fallbackAllowed, limitedChanges, limitedNotice } from './limitedAnalysis'
 import { inspectRequest, software } from './requirements'
 import { intakeRows, reviewLabel, reviewQuestion, prioritize, suggestionCount, scopeParts, selectedScope } from './review'
 import { Skeleton, useAppearance, useToast } from './Feedback'
@@ -234,7 +234,8 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
     request('/health', ctrl.signal)
       .then((r) => {
         setInvitations(Boolean(r.invitations))
-        setMode(r.mode === 'live' && r.live_ready === false ? 'limited' : r.mode)
+        setMode(r.mode === 'live' ? (r.live_ready === false ? 'limited' : 'live') :
+          r.mode === 'manual' || r.mode === 'fixture' ? r.mode : 'offline')
       })
       .catch(() => setMode('offline'))
       .finally(() => clearTimeout(t))
@@ -627,8 +628,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
         current: current?.decisions || [],
       },
       (out) => {
-        if (out.base_version !== version - 1 || !Array.isArray(out.changes))
-          throw new Error()
+        out = checkedAnalysis(out, next, version - 1, mode === 'live')
         setLiveUnavailable(false)
         review(out)
       },
@@ -642,11 +642,33 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
       },
     )
   }
-  function retryAnalysis() {
+  async function retryAnalysis() {
     if (!stage || busy || Date.now() < waitUntil) return
     if (stage.analysisFailed && !window.confirm(
       'Retry AI analysis? A successful result will replace any unsaved decision edits.',
     )) return
+    if (mode === 'limited' || mode === 'offline') {
+      // Recheck availability without resubmitting a private message to a
+      // different mode. Guard against a reset during the health request.
+      const ctrl = new AbortController()
+      controller.current = ctrl
+      setBusy(true)
+      try {
+        const health = await request('/health', AbortSignal.any([ctrl.signal, AbortSignal.timeout(5000)]))
+        if (controller.current !== ctrl) return
+        if (health.mode !== 'live' || health.live_ready === false) throw new Error()
+        setMode('live')
+      } catch {
+        if (controller.current === ctrl)
+          setStage(prev => prev ? {...prev, notice: limitedNotice + ' Retry failed. Your draft is unchanged.'} : prev)
+        return
+      } finally {
+        if (controller.current === ctrl) {
+          controller.current = null
+          setBusy(false)
+        }
+      }
+    }
     const msgs = stage.messages
     run(
       '/v1/analyze',
@@ -656,8 +678,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
         current: current?.decisions || [],
       },
       (out) => {
-        if (out.base_version !== version - 1 || !Array.isArray(out.changes))
-          throw new Error()
+        out = checkedAnalysis(out, msgs, version - 1, mode !== 'fixture')
         setLiveUnavailable(false)
         setUndo(null)
         setEditor(null)
@@ -678,11 +699,11 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
         setError('')
       },
       (err) => {
-        if (mode === 'live' && ![413, 422].includes(err.code)) {
+        if (mode === 'live' && fallbackAllowed(err.code)) {
           setLiveUnavailable(true)
         }
         setStage((prev) =>
-          prev ? { ...prev, notice: limitedNotice + ' Retry failed. Your draft is unchanged.', analysisFailed: true } : prev,
+          prev ? { ...prev, notice: limitedNotice + (err.code === 401 ? ' Sign in again to retry. Copy your draft before leaving.' : ' Retry failed. Your draft is unchanged.'), analysisFailed: true } : prev,
         )
       },
     )
@@ -1490,7 +1511,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
                 {stage.notice && (
                   <div className="notice between wrap gap-2">
                     <span role="status">{stage.notice}</span>
-                    {stage.analysisFailed && mode === 'live' && (
+                    {stage.analysisFailed && mode !== 'fixture' && (
                       <button
                         className="secondary"
                         disabled={busy || waitUntil > 0}

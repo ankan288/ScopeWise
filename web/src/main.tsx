@@ -1,3 +1,4 @@
+import { metadata } from './pageMetadata'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { AuthUser } from './AuthPages'
@@ -54,14 +55,18 @@ function App() {
   }, [authUser, portalToken, publicPage])
 
   useEffect(() => {
-    const titles: Record<PublicPage, string> = {
-      landing: 'ScopeWise · Project workspace',
-      features: 'Features · ScopeWise',
-      'how-it-works': 'How It Works · ScopeWise',
-      login: 'Log in · ScopeWise',
-      register: 'Create an account · ScopeWise',
+    const meta = metadata(publicPage, !!(portalToken || authUser))
+    document.title = meta.title
+    for (const key of ['description','robots'] as const)
+      document.querySelector('meta[name="' + key + '"]')?.setAttribute('content', meta[key])
+    const link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')
+    if (!meta.canonical) link?.remove()
+    else {
+      const canonical = link || document.createElement('link')
+      canonical.rel = 'canonical'
+      canonical.href = meta.canonical
+      if (!link) document.head.append(canonical)
     }
-    document.title = portalToken || authUser ? titles.landing : titles[publicPage]
   }, [authUser, portalToken, publicPage])
 
   useEffect(() => {

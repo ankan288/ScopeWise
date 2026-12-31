@@ -1,8 +1,9 @@
 import path from 'node:path'
-import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { brotliCompress, gzip, constants } from 'node:zlib'
 import { promisify } from 'node:util'
-import { PUBLIC_PATHS } from './src/publicRoutes'
+import { metadata, publicOrigin } from './src/pageMetadata'
+import { PUBLIC_PATHS, type PublicPage } from './src/publicRoutes'
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 const brotli = promisify(brotliCompress)
@@ -61,13 +62,23 @@ export default defineConfig({
       // without changing the backend or requiring a catch-all server route.
       async writeBundle({ dir }) {
         if (!dir) return
-        await Promise.all(
-          Object.values(PUBLIC_PATHS).filter((route) => route !== '/').map(async (route) => {
-            const folder = path.join(dir, route.slice(1))
-            await mkdir(folder, { recursive: true })
-            await copyFile(path.join(dir, 'index.html'), path.join(folder, 'index.html'))
-          }),
-        )
+        const template = await readFile(path.join(dir,'index.html'), 'utf8')
+        const urls: string[] = []
+        for (const page of Object.keys(PUBLIC_PATHS) as PublicPage[]) {
+          const meta = metadata(page)
+          const folder = path.join(dir, PUBLIC_PATHS[page].slice(1))
+          await mkdir(folder, {recursive:true})
+          let html = template.replace(/<title>.*?<\/title>/, '<title>' + meta.title + '</title>')
+          for (const key of ['description','robots'] as const)
+            html = html.replace(new RegExp('<meta name="' + key + '"[^>]*>'), '<meta name="' + key + '" content="' + meta[key] + '">')
+          if (meta.canonical) {
+            urls.push('<url><loc>' + meta.canonical + '</loc></url>')
+            html = html.replace('</head>', '<link rel="canonical" href="' + meta.canonical + '"></head>')
+          }
+          await writeFile(path.join(folder,'index.html'), html)
+        }
+        await writeFile(path.join(dir,'sitemap.xml'), '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls.join('') + '</urlset>')
+        await writeFile(path.join(dir,'robots.txt'), 'User-agent: *\nDisallow: /v1/\nSitemap: ' + publicOrigin + '/sitemap.xml\n')
       },
     },
   ],
