@@ -106,6 +106,9 @@ export function inspectRequest(messages: Message[], rows: Row[], changes: Change
           if (!labels.some(label => label.includes(value[0]))) labels.push(value[0])
       }
       for (const label of new Set(labels)) {
+        // A platform title can repeat a more specific action in the same message.
+        if (/^booking$/i.test(label) && /appointment booking (?:platform|system|app|website)/i.test(body) &&
+            kind === 'Explicit' && clauses.some(q=>category(q)==='Explicit' && /\bbook appointments?\b/i.test(q))) continue
         const disputed = disputes.some(e=>(quote.includes(e.quote) || e.quote.includes(quote)) &&
           (contains(e.quote,label) || contains(label,e.quote)))
         const classification = disputed ? 'Disputed' :

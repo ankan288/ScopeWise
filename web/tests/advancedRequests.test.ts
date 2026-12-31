@@ -69,3 +69,27 @@ test('Current restrictions remain separate from deferred options and unrelated t
   assert.equal(disputes('Only doctors can access medical reports. Receptionists cannot download patient reports.').length,0)
   assert.equal(disputes('Do not enable online payments. Only accept cash on delivery.').length,0)
 })
+
+test('Baseline-only AI dispute keeps additions traceable and unapproved',()=>{
+  const message={id:'m0',text:prompts[0]}
+  const evidence=[{source:'m0',quote:message.text.split(' with a budget')[0]}]
+  const analyze=()=>checkedAnalysis({request_id:'test',base_version:0,warnings:[],changes:[{
+    field:'scope',status:'disputed',value:null,reason:'Page count conflict',evidence,
+  }]},[message],0,true).changes
+  const changes=analyze()
+  const scope=changes.find(c=>c.field==='scope')!
+  assert.equal(scope.status,'unclear')
+  assert.equal(scope.value,null)
+  assert.match(scope.evidence[1].quote,/Razorpay.*admin dashboard/)
+  const notes=inspectRequest([message],[],changes).items
+  assert.deepEqual(notes.filter(i=>!i.covered).map(i=>i.label),['mobile application'])
+  evidence.push({source:'m0',quote:'online food ordering'})
+  assert.equal(analyze().find(c=>c.field==='scope')!.status,'disputed')
+})
+
+test('Keep booking as an action once and preserve standalone booking requests',()=>{
+  const labels=(text:string)=>inspectRequest([{id:'m0',text}],[],[]).items.map(n=>n.label)
+  assert.ok(!labels(prompts[1]).includes('booking'))
+  assert.ok(labels(prompts[1]).includes('book appointments'))
+  assert.ok(labels('Build an appointment booking platform.').includes('booking'))
+})

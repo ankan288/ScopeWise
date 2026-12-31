@@ -1,4 +1,4 @@
-import { clarifications, constraint, instruction, vagueQuality } from './clarifications'
+import { clarifications, constraint, instruction, original, expansion as isAddition, vagueQuality } from './clarifications'
 import { evidenceOK, labels, type Change, type Key, type Message, type Row, type Stage, type Output } from './domain'
 import { category } from './requirements'
 
@@ -248,6 +248,14 @@ export function checkedAnalysis(out: Output, messages: Message[], version: numbe
         existing.evidence.some(e => (e.quote.match(new RegExp(date.source,'gi')) || []).some(d=>!calendarDay(d)))) {
       changes.set('deadline',{...rule,status:'unclear',value:null,reason:'Check the calendar date with the client.',
         question:'What is the correct launch date?'})
+    }
+    // The original page count alone does not contradict an added feature.
+    if (!version && rule.field === 'scope' && rule.status === 'unclear' &&
+        rule.evidence.length === 2 && original.test(rule.evidence[0].quote) &&
+        isAddition.test(rule.evidence[1].quote) && existing?.status === 'disputed' &&
+        existing.evidence.every(e=>e.source===latest.id && rule.evidence[0].quote.includes(e.quote))) {
+      changes.set('scope',rule)
+      continue
     }
     // Restore omitted, explicit features only when the model quoted a strict
     // subset verbatim. Keep paraphrases, warnings and earlier decisions intact.
