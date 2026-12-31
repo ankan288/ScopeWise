@@ -1,36 +1,51 @@
-# ScopeWise · Team Olympus · Round 2
+# ScopeWise · Team Olympus · CodePulse Round 2
 
-ScopeWise helps freelancers turn a website enquiry into a brief that a client can review. The freelancer checks source quotes, asks about missing decisions and saves a version. If a new request contradicts agreed terms, the next version needs a fresh review.
+[Open the app](https://scopewise-pi.vercel.app/) · [Public source](https://github.com/ankan288/ScopeWise) · [Render backup](https://scopewise-api-og9m.onrender.com/) · [Build reviewed](https://github.com/ankan288/ScopeWise/commit/8f80666c98e6d3fccc84178b3c553ba9531b8dff)
 
-## Build and access
+A freelancer quotes a view-only bakery site. After approval, the client asks for online deposits. ScopeWise brings the previous exclusion into the review, so the freelancer can clarify the change and preserve the original agreement.
 
-- [Public repository](https://github.com/ankan288/ScopeWise) · [review branch](https://github.com/ankan288/ScopeWise/tree/stack/5-ai) · 30 December 2026. GitHub reports public visibility. An independent signed-out access check remains outstanding.
-- [38-second fixture recording](https://github.com/ankan288/ScopeWise/actions/runs/52707756698/artifacts/18222972860) · [source revision](https://github.com/ankan288/ScopeWise/commit/71a7ed1b3ddb31b1bba3b8bfd81b52c9319bfb48)
-- [Build and recording](https://github.com/ankan288/ScopeWise/actions/workflows/verify.yml?query=branch%3Astack%2F5-ai). Select a successful run and download ScopeWise-walkthrough or ScopeWise-demo. GitHub artifact downloads require sign-in and expire. The video uses the fictional bakery example in fixture mode.
-- **Judge ZIP** — Extract ScopeWise.zip, then double-click Start_BriefReady.bat on Windows or run `python3.12 start.py` elsewhere. Python 3.12 and internet access for first-run dependencies are required. The compiled web app is included. No Node installation or AI key is needed for the fixture walkthrough.
-- For a source run, install Python 3.12 and Node.js 24, extract the review branch, then run `python start.py`. Use an isolated database and create a test workspace account. See [setup and deployment](../README.md).
+## Try it
 
-## Judge walkthrough
+1. Register a workspace account. Use fictional data. Paste the [bakery enquiry](../fixtures/v1-analyze.json) and inspect each proposed decision against its quote. Confirm the supported scope and leave ambiguous details open.
+2. Save, copy the open questions and enter the replies from the [five-message conversation](../fixtures/v5-analyze.json). Stop after the first two replies. Review the changes before saving and export the agreed brief.
+3. Create a review link. Open it in a private window, approve the version and refresh the freelancer view. The recipient does not need an account. Keep the link private and revoke it afterward.
+4. Add “Can we take deposits online?” Compare it with the earlier exclusion, mark payments disputed and save. The prior approval stays with the earlier version. Resolve the dispute and request fresh approval.
 
-1. Load the bakery example and analyse it. Confirm the website scope and keep the ambiguous items open. Acknowledge the evidence and save. Version 1 has five blockers.
-2. Copy the questions, then add and review the next two sample replies. Version 3 reaches zero blockers. Export the brief or create a client review link.
-3. Open the link in a private window on the same computer and approve with a fictional name. A reviewer can only use a valid link. Refresh the response in the workspace.
-4. Add the deposit request, flag the dispute and save the revision. Version 4 must block approval until the conflict is resolved. The original approval belongs to version 3.
+For a repeatable offline-model demo, follow the [README](../README.md) in fixture mode and load the bakery example. The five reviewed versions have **5, 2, 0, 1 and 0** blocking decisions. Live model wording and outputs may differ. Manual review remains available when providers are busy.
 
-## Architecture and decisions
+[Recorded fixture walkthrough](https://github.com/ankan288/ScopeWise/actions/runs/52807122845/artifacts/18264297136) from an earlier verification run. GitHub artifact downloads require sign-in and expire. The live app is the primary judging link.
 
-React and TypeScript handle editing, comparison and PDF export. FastAPI checks the session and ownership for workspace operations. Neon PostgreSQL in production and SQLite in the demo store projects, version histories, keyed session digests and time-limited review grants. Vercel forwards API routes to Render. Optional file retention uses a private R2 bucket. Resend handles review invitations and notifications. [Hosting and migration guide](../docs/hosting.md).
+## What changed since BriefReady
 
-Fixture mode replays authored examples. Live analysis calls Gemini for extraction and verification, with optional Groq fallback. Pydantic checks source references and the server computes readiness. Keyword rules also run in live mode. The freelancer reviews suggestions before saving, including price and time adjustments.
+- The browser-only prototype became an authenticated workspace with private projects and version history. A later reply can be compared with the approved baseline.
+- Pasted English text expanded to document and screenshot imports. The team also exercised Bengali examples. The freelancer checks evidence and can correct suggestions manually.
+- A copyable draft became a PDF and a revocable client review link. A change order can show the extra hours, cost and proposed reply.
+- The AI path now includes Groq fallback, provider cooldowns and same-account deduplication.
 
-See [external resources](resources.csv), [third-party notes](../THIRD_PARTY.md), [Python dependencies](../api/requirements.txt), [web lockfile](../web/package-lock.json) and [prompts](../prompts). No training dataset was collected. Codex assisted implementation, tests and documentation.
+## Technical decisions
 
-## Verification and feedback
+Open [the two editable diagrams](ScopeWise_Diagrams.drawio) in diagrams.net. React and TypeScript on Vercel share a browser origin with the API via rewrites. FastAPI on Render checks the session and project ownership. Neon PostgreSQL persists saved versions and review grants. SQLite supports local demos.
 
-[Automated checks](TESTS.md) include access isolation and scope changes. The project owner reported two false positives for declined requests and a missed Android request. The original four sentences and three shorter replies are regression cases. Newly registered freelancers can delete their own work. The first registration has no special privileges. This is developer feedback. No independent participant sessions have been documented. [Feedback protocol](../docs/13-feedback.md) and [consent-based response log](feedback.csv) are available.
+The model extracts candidate decisions, then reviews them against the source. Pydantic and the server check evidence and compute blockers. Code defaults are gemini-3-flash-preview and openai/gpt-oss-120b via Groq. A human confirms terms. Matching successful requests can be reused for 90 seconds within the same account and worker. No model was trained on client data.
 
-[Contribution record](contributions.csv) separates recorded work from planned roles. Mehali Basu’s individual work still needs confirmation.
+See [integration notes](../docs/hosting.md), [external resources](resources.csv), [libraries](../THIRD_PARTY.md), [prompts](../prompts), [field catalog](../planning/field-catalog.csv) and [fixtures](../fixtures). Codex assisted implementation, testing and documentation.
 
-## Limitations
+## Evidence and limitations
 
-The recording uses a local fixture build. A hosted service, delivery of real mail and physical-device testing have not been verified. The password recovery link is hidden. Links must be treated as private because a recipient can read source messages for the shared version. A typed reviewer name does not verify identity.
+[Tests](TESTS.md) cover 142 backend and 24 frontend checks. The team turned developer feedback into regression cases for declined requests and Android additions. [Participant feedback](feedback.csv) contains no independent results yet. Use the [testing protocol](../docs/13-feedback.md) and record only consented, anonymized observations.
+
+- Groq returned successful English and Bengali results during earlier hosted testing. Gemini hit timeout and quota limits. Live Gemini success and audio quality remain unverified.
+- Import works separately from retaining originals. Private Cloudflare R2 storage and Resend invitations are disabled on the reviewed deployment. Share a review link manually. A typed name does not verify identity.
+
+## Team contributions
+
+- **Ankan Ghosh** built the FastAPI service and model integration, validated evidence, handled revisions and tested failure recovery.
+- **Mehali Basu** designed the review screens, built the editable brief, connected it to the API and led usability testing.
+
+[Team-confirmed roles and supporting code](contributions.csv)
+
+## Three Round 3 commitments
+
+1. Let clients approve individual additions and recalculate cost and delivery dates from accepted items only.
+2. Link decisions to exact pages or audio timestamps in private originals, with versioned corrections.
+3. Verify reviewers by email and generate a version-specific approval receipt. Reject expired or reused codes.

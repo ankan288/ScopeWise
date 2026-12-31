@@ -10,11 +10,11 @@ FastAPI,HTTP service,0.170.1,Local execution
 Pydantic,Validation,2.14.4,Local execution
 Uvicorn,ASGI server,0.58.0,Local execution
 Google Gen AI SDK,Model calls,3.12.0,Mocked HTTP responses
-Gemini,Configurable model,gemini-3-flash-preview,Configurable structured output and optional audio
+Gemini,Configurable model,gemini-3-flash-preview,Configured primary. Quota limited in hosted checks
 Team Olympus,Bakery demonstration,Round 1 plus illustrative resolution,Fictional messages only
 Playwright and Chromium,Browser QA,1.62.0 and 143,Desktop and phone viewport
 ChatGPT Codex,Planning and implementation,AI-assisted,Review before attributing team work
-Groq,Optional fallback,openai/gpt-oss-120b,Only with operator configuration
+Groq,Optional fallback,openai/gpt-oss-120b,Completed hosted English and Bengali requests
 SQLite,Owner-scoped persistent storage,Python sqlite3,Single-instance deployment
 Argon2,Password hashing,argon2-cffi,See api/requirements.txt
 jsPDF,Brief export,web/package-lock.json,Browser generated
@@ -26,6 +26,6 @@ GitHub Actions,Testing and demo recording,verify.yml,Uses synthetic projects
 FFmpeg,Demo encoding,Ubuntu package,MP4
 Vercel,Frontend and reverse proxy,web/vercel.mjs,Requires Render origin
 Render,Container hosting,render.yaml,Requires private service variables
-Neon,PostgreSQL database,psycopg 3.3.11,Disposable local PostgreSQL test
-Cloudflare R2,Private originals,boto3 1.45.10,S3 client stubs
-Resend,Transactional mail,HTTPS POST /emails,Simulated acceptance and rejection
+Neon,PostgreSQL database,psycopg 3.3.11,Hosted approval verified and disposable PostgreSQL tested
+Cloudflare R2,Private originals,boto3 1.45.10,S3 client stubs only. Hosting credentials pending
+Resend,Transactional mail,HTTPS POST /emails,Simulated acceptance and rejection. Hosted invitations disabled

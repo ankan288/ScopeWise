@@ -1,11 +1,13 @@
 # ScopeWise verification record
 
-30 December 2026 · [Verification runs](https://github.com/ankan288/ScopeWise/actions/workflows/verify.yml) · Python 3.12, Node 24, isolated SQLite and PostgreSQL databases and Chromium
+31 December 2026 · [App revision 8f80666](https://github.com/ankan288/ScopeWise/commit/8f80666c98e6d3fccc84178b3c553ba9531b8dff) · [Verification runs](https://github.com/ankan288/ScopeWise/actions/workflows/verify.yml) · Python 3.12, Node 24, isolated SQLite and PostgreSQL databases and Chromium
+
+The submission review counted **166 automated checks**. Browser scenarios and hosted checks are separate.
 
 | Check | Result |
 |---|---|
-| FastAPI and storage | 123 tests passed with TEST_DATABASE_URL set on Python 3.12 |
-| React helpers | 23 tests passed on Node 24 |
+| FastAPI and storage | 142 tests passed with TEST_DATABASE_URL set on Python 3.12 |
+| React helpers | 24 tests passed on Node 24 |
 | Production bundle | Type checking and Vite build passed |
 | Chromium | Two automated journeys passed, covering registration, login, browser refresh, version history, mobile layout, portal review, PDF export and deletion |
 | Data isolation | An anonymous visitor cannot list, open, save, share or delete projects. A second account cannot retrieve another account’s email through its project list, open its project or revoke its link. Rotating the session key invalidates the previous token. |
@@ -53,8 +55,12 @@ The local integration suite used a disposable PostgreSQL server. It exercised co
 
 Follow [the README](../README.md) for installation. Run `python -m pytest -q` in api and `npm run test:ci && npm run build` in web. From the root run `python tests/browser.py` and `python tests/additional.py` with Playwright Chromium installed. Set RECORD_DEMO=1 for the shortened recorded journey. Fixture mode uses synthetic bakery messages and isolated databases.
 
-## Limits
+## Production evidence and limits
 
-The browser journeys simulate two browser contexts and a phone viewport. They do not measure participant usability. No independent user feedback, hosted persistence, real email delivery, Windows launch or physical-device run is claimed.
+The [Vercel app](https://scopewise-pi.vercel.app/) and [Render backup](https://scopewise-api-og9m.onrender.com/) returned HTTP 200. The live readiness route returned 200 and logged-out project listing returned 401. An earlier hosted test verified a saved approval for version 3 in Neon.
 
-[Download the 38-second MP4 recording](https://github.com/ankan288/ScopeWise/actions/runs/52707756698/artifacts/18222972860) from the fixture run. FFprobe reported 1440 × 940. GitHub requires sign-in. This earlier recording predates the editor permission update. The first run skipped the live call because the repository key was unavailable to that job. The separate live step uses a synthetic change request and checks the response schema. Its status is recorded in the workflow log.
+In the live run after PR #24, six repeated English and Bengali requests completed. These included shared in-flight work and cached responses, not six separate model generations. A distinct English request retried twice during verification. A Bengali request returned HTTP 429 with a wait hint and succeeded after a pause. Gemini timed out or reached quota. Groq completed the analyses.
+
+No independent usability results, live Gemini success, real R2 storage, actual mailbox delivery, device testing or measured time savings are claimed. The [feedback log](feedback.csv) intentionally contains only its schema until participants supply observations.
+
+[Earlier fixture walkthrough](https://github.com/ankan288/ScopeWise/actions/runs/52807122845/artifacts/18264297136) · GitHub sign-in required, subject to artifact retention.
