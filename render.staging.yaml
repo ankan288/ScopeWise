@@ -1,0 +1,24 @@
+# Deploy as a separate Render Blueprint. No production connections.
+services:
+  - type: web
+    name: scopewise-staging
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeployTrigger: checksPass
+    healthCheckPath: /ready
+    envVars:
+      - key: APP_MODE
+        value: fixture
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: SCOPEWISE_DB_PATH
+        value: /data/staging.db
+      - key: FEATURE_LIVE_AI
+        value: "false"
+      - key: FEATURE_INVITATIONS
+        value: "false"
+      - key: FEATURE_UPLOADS
+        value: "false"

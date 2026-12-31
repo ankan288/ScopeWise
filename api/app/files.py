@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import Field
 
 from . import security, storage
+from .reliability import enabled
 from .contracts import Model
 
 router = APIRouter(prefix="/v1/projects/{project_id}/files")
@@ -59,7 +60,7 @@ def listing(project_id: str, request: Request):
     with storage._connect() as db:
         rows = db.execute("""SELECT id, filename, size FROM attachments
             WHERE project_id=? AND owner_id=? AND removed=0 ORDER BY filename""", (project_id, uid))
-        return {"enabled":configured(), "files":[dict(row) for row in rows]}
+        return {"enabled":configured() and enabled("UPLOADS"), "files":[dict(row) for row in rows]}
 
 
 def obj(uid, project_id, file_id):
@@ -69,6 +70,8 @@ def obj(uid, project_id, file_id):
 @router.post("")
 def upload(project_id: str, data: Attachment, request: Request):
     uid = authorize(request, project_id, "write")
+    if not enabled("UPLOADS"):
+        raise HTTPException(503, "New uploads are disabled")
     try:
         raw = base64.b64decode(data.content, validate=True)
     except binascii.Error:

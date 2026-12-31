@@ -8,7 +8,7 @@ import os
 import time
 import sqlite3
 from collections import defaultdict, deque
-from dotenv import load_dotenv
+from . import reliability as ops
 from fastapi import FastAPI, Request, BackgroundTasks
 from . import mail, files
 from fastapi.exceptions import RequestValidationError
@@ -38,7 +38,7 @@ from .contracts import (
 from .provider import ANALYSIS_SECONDS, ProviderError, fixture, analyze_live, detect_scope_creep
 from . import security, storage
 
-load_dotenv(ROOT / "api/.env")
+
 app = FastAPI(title="ScopeWise", version="0.1.0")
 app.include_router(files.router)
 
@@ -56,6 +56,8 @@ rate_buckets: dict[str, deque[float]] = defaultdict(deque)
 
 def mode():
     name = os.getenv("APP_MODE", "fixture")
+    if name == "live" and not ops.enabled("LIVE_AI"):
+        return "manual"
     return name if name in ("fixture", "live", "manual") else "manual"
 
 
@@ -161,13 +163,14 @@ async def protect(request: Request, call_next):
     return response
 
 
+app.add_middleware(ops.Observe)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[os.getenv("ALLOWED_ORIGIN", "http://localhost:5173")],
     allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type", "Authorization"],
-    expose_headers=["Retry-After"],
+    expose_headers=["Retry-After", "X-Request-ID"],
 )
 
 
@@ -271,11 +274,20 @@ def auth_reset_password(data: ResetPasswordRequest):
     return {"ok": True, "message": "Password updated. You can now log in."}
 
 
+app.add_api_route("/v1/ops/metrics", ops.metrics, methods=["GET"], include_in_schema=False)
+
+
+@app.get("/live")
+async def live():
+    return {"alive": True}
+
+
 @app.get("/ready")
 def ready():
     try:
         with storage._connect() as conn:
             conn.execute("SELECT id FROM projects LIMIT 1")
+            conn.execute("SELECT id FROM users LIMIT 1")
     except (sqlite3.Error, psycopg.Error, OSError):
         return error(503, "storage", "Project storage unavailable.")
     return {"ready": True}

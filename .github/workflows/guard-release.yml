@@ -1,0 +1,28 @@
+name: Guard Render release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: render-release-guard
+  cancel-in-progress: true
+jobs:
+  guard:
+    if: vars.ENABLE_RENDER_ROLLBACK == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install requests==2.34.2
+      - name: Verify the new release and recover from repeated failures
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+          RENDER_ORIGIN: ${{ vars.RENDER_ORIGIN }}
+        run: python ops/rollback.py

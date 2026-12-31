@@ -9,7 +9,7 @@ export function hosting(origin) {
     buildCommand: 'npm run build',
     outputDirectory: 'dist',
     rewrites: [
-      ...['/v1/:path*', '/health', '/ready'].map(source => ({
+      ...['/v1/:path*', '/health', '/ready', '/live'].map(source => ({
         source, destination: url.origin + source,
       })),
       {source: '/(.*)', destination: '/index.html'},

@@ -19,7 +19,9 @@ export async function request(
   if (body) headers['Content-Type'] = 'application/json'
 
   const response = await fetch(base + path, {
-    signal,
+    signal: typeof AbortSignal.any === 'function'
+      ? AbortSignal.any([signal, AbortSignal.timeout(45000)])
+      : signal,
     cache: 'no-store',
     credentials: 'include',
     method,
