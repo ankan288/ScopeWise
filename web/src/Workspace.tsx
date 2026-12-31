@@ -103,7 +103,7 @@ type Modal =
   | null
 const modeNames = {
   fixture: 'Demo mode',
-  live: 'Gemini live',
+  live: 'AI live',
   manual: 'Manual mode',
   offline: 'Offline review',
   limited: 'Limited analysis',
