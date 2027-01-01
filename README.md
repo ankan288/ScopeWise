@@ -4,11 +4,44 @@
 
 [Open ScopeWise](https://scopewise-pi.vercel.app/) · [Source](https://github.com/ankan288/ScopeWise) · [Sample conversation](fixtures/v5-analyze.json) · [Hosting guide](docs/hosting.md) · [CI checks](https://github.com/ankan288/ScopeWise/actions/workflows/verify.yml)
 
+[![ScopeWise landing page with Get Started, Try an example and a sample bakery brief](docs/images/get-started.webp)](https://scopewise-pi.vercel.app/)
+
+[First project](#try-the-product) · [Local setup](#quick-start-from-source) · [Project structure](#project-structure) · [Test results](#verification-record)
+
+## Problems ScopeWise helps solve
+
 A bakery approves a view-only website for up to INR 25,000. Later, the client asks, “Can we take deposits online?” ScopeWise brings the original payment exclusion back into review. The freelancer can clarify the request or price a change while keeping the approved version available.
+
+| Problem | How ScopeWise helps |
+| --- | --- |
+| The brief is spread across chats, emails and screenshots. | Import the material, correct the preview and review each decision beside its source. |
+| “Make it quickly” leaves the deadline open. | Copy a targeted question to the client and record the answer before promising a date. |
+| A suggestion goes beyond what the client said. | Compare the exact quote, edit the interpretation or leave the decision open. |
+| Messages contradict one another or describe future work. | Check the competing statements and separate today's scope from later requests. |
+| An extra feature could become unpaid work. | Flag the addition, estimate its hours and cost, and review the effect on delivery before agreeing. |
+| The two sides remember different agreements. | Compare saved versions, share a specific version for approval and export its terms as a PDF. |
+| A review stalls or the AI service is unavailable. | Find pending approvals in Projects and draft a reminder. Continue with manual review if analysis fails. |
 
 ## Try the product
 
-Create an account or sign in. Use fictional data for a demonstration. A client can review a shared version without a workspace account.
+**Freelancers** can [open ScopeWise](https://scopewise-pi.vercel.app/) without installing anything. Select **Try an example** for a preview, **Get Started** to create an account or **Login** to return to your workspace.
+
+<details>
+<summary>See the Create your account screen</summary>
+
+![ScopeWise registration form with full name, email, password, confirmation and Create Account](docs/images/create-account.webp)
+
+</details>
+
+**Clients** can open the private link a freelancer sends them without creating an account. Read the proposed terms, enter your name and choose **Approve** or **Request changes**. Keep the link private because it can reveal the project messages.
+
+### Create your first brief
+
+Select **Start a brief** in Projects or use the new brief screen. Try this fictional request.
+
+> I need a website for my bakery with a menu and a contact page. No online payments. Please launch quickly.
+
+Choose **Analyse request**. Check whether the brief keeps payments excluded and asks for a specific launch date. In fixture mode, use **Load bakery example** for the guided demo or review custom input manually.
 
 | Step | Action | What to check |
 | --- | --- | --- |
@@ -30,7 +63,15 @@ Create an account or sign in. Use fictional data for a demonstration. A client c
 
 ## Quick start from source
 
-Use Python 3.12 in an activated virtual environment and Node.js 24 with npm. Run these commands from the repository root. The local demo uses SQLite and the built-in bakery fixture by default. It needs no AI credentials.
+Install Git, Python 3.12 and Node.js 24 with npm. Clone the repository and create a virtual environment.
+
+```sh
+git clone https://github.com/ankan288/ScopeWise.git
+cd ScopeWise
+python -m venv .venv
+```
+
+Activate it with `source .venv/bin/activate` on macOS or Linux, or `.venv\Scripts\Activate.ps1` in Windows PowerShell. Use `python3.12` or `py -3.12` for the creation step if needed. Run the following commands from the repository root. The local demo uses SQLite and the built-in bakery fixture by default. It needs no AI credentials.
 
 ```sh
 python -m pip install -r api/requirements.txt
@@ -77,9 +118,12 @@ Use a disposable PostgreSQL database for `TEST_DATABASE_URL`. The operations che
 
 Browser coverage included English, Banglish and Bengali review, authentication, phone-sized layouts, PDF content, client responses, revoked links, change orders and failure recovery. The tests simulated R2 and Resend. Real email delivery, cloud storage, microphone quality, live AI and production capacity remain separate checks. The [feedback log](evidence/feedback.csv) has no independent participant entries yet.
 
-## Team Olympus · CodePulse Round 2
+## Team Olympus · Member contributions
 
-**Ankan Ghosh** built the backend, model integration, evidence checks and revision handling, and tested recovery. **Mehali Basu** designed the review experience, built the editable brief and connected it to the API.
+| Team member | Role | Contributions and responsibilities |
+| --- | --- | --- |
+| **Ankan Ghosh** (@ankan288) | Backend and AI | Built the FastAPI service and integrated the AI models. Implemented checks that match proposed requirements to client messages, handled revisions and tested recovery from provider failures. |
+| **Mehali Basu** (@basumehali1) | Frontend and UI/UX | Designed the review screens, built the editable project brief and connected the interface to the API. Leads usability testing for the review and approval workflow. |
 
 [Contribution record](evidence/contributions.csv) · [Project submission](evidence/submission.md) · [Editable diagrams](evidence/ScopeWise_Diagrams.drawio) · [External resources](evidence/resources.csv) · [Third-party notices](THIRD_PARTY.md)
 
@@ -182,10 +226,16 @@ docker run --rm -v scopewise-data:/data -p 127.0.0.1:8000:8000 scopewise:0.1.0
 
 Pass `--env-file api/.env` before the image name to choose a mode. The container uses one service with the UI bundled. The Docker image writes to /data. Render uses DATABASE_URL. For local SQLite, attach a writable volume and set SCOPEWISE_DB_PATH to a file on it. Use one API instance with SQLite. The tested path is the local Python service. Set billing limits before public live access. See the reliability guide for rate limits and shared state.
 
-## Project map
+## Project structure
 
 | Path | Purpose |
 |---|---|
+| [start.py](start.py) and [Windows launcher](Start_BriefReady.bat) | Start the local demo |
+| [web/src/main.tsx](web/src/main.tsx) and [Workspace.tsx](web/src/Workspace.tsx) | Public routes and signed-in project editor |
+| [api/app/main.py](api/app/main.py) and [provider.py](api/app/provider.py) | API routes and model calls |
+| [api/tests](api/tests), [web/tests](web/tests) and [tests](tests) | Backend tests, frontend checks and browser journeys |
+| [docs](docs) and [evidence](evidence) | Architecture, release notes, walkthroughs and testing records |
+| [ops](ops) and [.github/workflows](.github/workflows) | Backup and recovery utilities, automated checks and releases |
 | [api/app](api/app) | Strict Pydantic models, PostgreSQL and SQLite storage, client portal, provider and readiness rules |
 | [web/src](web/src) | React workspace, editor, version handling, copy and manual recovery |
 | `web/dist` | Generated frontend served by FastAPI, excluded from Git |
