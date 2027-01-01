@@ -118,9 +118,12 @@ Use a disposable PostgreSQL database for `TEST_DATABASE_URL`. The operations che
 
 Browser coverage included English, Banglish and Bengali review, authentication, phone-sized layouts, PDF content, client responses, revoked links, change orders and failure recovery. The tests simulated R2 and Resend. Real email delivery, cloud storage, microphone quality, live AI and production capacity remain separate checks. The [feedback log](evidence/feedback.csv) has no independent participant entries yet.
 
-## Team Olympus · CodePulse Round 2
+## Team Olympus · Member contributions
 
-**Ankan Ghosh** built the backend, model integration, evidence checks and revision handling, and tested recovery. **Mehali Basu** designed the review experience, built the editable brief and connected it to the API.
+| Team member | Role | Contributions and responsibilities |
+| --- | --- | --- |
+| **Ankan Ghosh** (@ankan288) | Backend and AI | Built the FastAPI service and integrated the AI models. Implemented checks that match proposed requirements to client messages, handled revisions and tested recovery from provider failures. |
+| **Mehali Basu** (@basumehali1) | Frontend and UI/UX | Designed the review screens, built the editable project brief and connected the interface to the API. Leads usability testing for the review and approval workflow. |
 
 [Contribution record](evidence/contributions.csv) · [Project submission](evidence/submission.md) · [Editable diagrams](evidence/ScopeWise_Diagrams.drawio) · [External resources](evidence/resources.csv) · [Third-party notices](THIRD_PARTY.md)
 
