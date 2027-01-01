@@ -6,7 +6,7 @@
 
 [![ScopeWise landing page with Get Started, Try an example and a sample bakery brief](docs/images/get-started.webp)](https://scopewise-pi.vercel.app/)
 
-[First project](#try-the-product) · [Local setup](#quick-start-from-source) · [Project structure](#project-structure) · [Test results](#verification-record)
+[First project](#try-the-product) · [Workflow](#client-approval-workflow) · [Architecture](#system-architecture) · [Local setup](#quick-start-from-source) · [Project structure](#project-structure) · [Test results](#verification-record)
 
 ## Problems ScopeWise helps solve
 
@@ -53,6 +53,26 @@ Choose **Analyse request**. Check whether the brief keeps payments excluded and 
 
 **For a repeatable walkthrough**, use the local fixture mode described below. Hosted responses depend on the configured provider. In the bakery example the blocker counts are **5 → 2 → 0 → 1 → 0**. The deposit question reopens a decision after version 3. The final clarification keeps the site view-only. A separate change-order exercise adds payments, preserves the ordering exclusion and updates the total to INR 35,000 and delivery to 20 February 2027.
 
+## Client approval workflow
+
+Each approval belongs to one saved version. A new request brings the earlier terms back into review so the freelancer can explain any change in price or delivery date.
+
+```mermaid
+flowchart TD
+    A["Paste a request or import a file"] --> B["Review requirements against client quotes"]
+    B --> C{"Any blocking decisions?"}
+    C -->|Yes| D["Ask the client and add the reply"]
+    D --> B
+    C -->|No| E["Save the ready version and share its private link"]
+    E --> F{"Client decision"}
+    F -->|Request changes| G["Compare terms and estimate any extra work"]
+    G --> B
+    F -->|Approve| H["Record approval for this version"]
+    H -.->|Later request| G
+```
+
+For example, if the client asks for deposits after approving a view-only site, compare the request with the payment exclusion. Keep the original approval in history and share the revised version for a new decision.
+
 ## Workspace and client features
 
 - **Projects and profile.** Search projects or clients, combine status, client and readiness filters, switch light or dark mode from Profile, and reopen a saved project after signing in.
@@ -82,6 +102,27 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 Open [the local app](http://127.0.0.1:8000) or [API documentation](http://127.0.0.1:8000/docs). For frontend development run `npm --prefix web run dev` from the repository root in a second terminal. Rebuild the UI and restart FastAPI after changing the bundled frontend. For OCR, install Poppler and Tesseract with English, Bengali and Hindi language data.
+
+## System architecture
+
+The freelancer and client use separate views of the same React app. Vercel forwards API requests to Render. FastAPI checks workspace access or the private review link before returning project data.
+
+```mermaid
+flowchart LR
+    W["Freelancer workspace"] --> V["React app on Vercel"]
+    P["Client portal"] --> V
+    V -->|API requests| A["FastAPI on Render"]
+    V -->|In browser| PDF["PDF export"]
+    A <-->|Projects and approvals| DB[("Neon PostgreSQL")]
+    A -->|Live analysis| AI["Gemini"]
+    A -.->|Fallback| G["Groq"]
+    A -.->|Private originals| R["Cloudflare R2"]
+    A -.->|Invitations| M["Resend"]
+```
+
+Dashed arrows show optional integrations. In the default local demo, FastAPI serves the built frontend, SQLite stores projects and the bakery fixture supplies suggestions without calling a model.
+
+[Editable workflow and architecture diagrams](evidence/ScopeWise_Diagrams.drawio)
 
 ## What runs where
 
