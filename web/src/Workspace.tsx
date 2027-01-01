@@ -1,4 +1,5 @@
 import './workspace.css'
+import { readProfile } from './localProfile'
 import { checkedAnalysis, fallbackAllowed, limitedChanges, limitedNotice, retrySuggestions } from './limitedAnalysis'
 import { inspectRequest, software } from './requirements'
 import { intakeRows, reviewLabel, reviewQuestion, prioritize, suggestionCount, scopeParts, selectedScope } from './review'
@@ -146,6 +147,7 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
   const [pwError, setPwError] = useState('')
   const [pwSuccess, setPwSuccess] = useState('')
   const [pwEditing, setPwEditing] = useState(false)
+  const [profile] = useState(() => authUser ? readProfile(authUser.id) : null)
   const [userStatus, setUserStatus] = useState<'online' | 'focus' | 'offline'>('online')
   const [mode, setMode] = useState<Mode>('loading')
   const [history, setHistory] = useState<Snapshot[]>([])
@@ -989,7 +991,8 @@ export default function Workspace({ authUser, portalToken, setPortalToken, onLog
               <UserDropdown
                 user={{
                   name: authUser.full_name,
-                  username: authUser.email,
+                  username: profile ? '@' + profile.username : authUser.email,
+                  avatar: profile?.avatar,
                   initials:
                     authUser.full_name
                       .trim()
